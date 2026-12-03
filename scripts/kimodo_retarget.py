@@ -29,6 +29,8 @@ from __future__ import annotations
 
 import argparse
 import itertools
+import os
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -1330,5 +1332,21 @@ def main() -> None:  # pragma: no cover - needs bpy
         bpy.ops.wm.save_as_mainfile(filepath=str(args.blend))
 
 
-if __name__ == "__main__":
+def finish(code: int) -> None:
+    """Exit with `code` once output is flushed, skipping interpreter teardown.
+
+    Blender's Python module can segfault while Python shuts down on Linux, after the GLB is
+    written; the viewer then read a finished step as failed. Nothing is left to clean up.
+    """
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+
+def run() -> None:
     main()
+    finish(0)
+
+
+if __name__ == "__main__":
+    run()

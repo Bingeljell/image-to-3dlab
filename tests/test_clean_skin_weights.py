@@ -97,3 +97,13 @@ def test_the_toe_is_still_dropped_from_a_fingertip_when_it_is_far_away():
     close = cw.close_bones(point, segments, slack=0.05)
     cleaned = cw.prune_weights({"finger2": 0.6, "finger1": 0.2, "toe": 0.2}, hops, "finger2", close=close)
     assert set(cleaned) == {"finger2", "finger1"}
+
+
+def test_a_finished_run_exits_without_interpreter_teardown(monkeypatch):
+    # Seen on a Linux GPU: the GLB was written, then Blender's module segfaulted while Python
+    # shut down, and the viewer read a finished step as failed. Exit straight after flushing.
+    exits, ran = [], []
+    monkeypatch.setattr(cw, "main", lambda: ran.append(True))
+    monkeypatch.setattr(cw.os, "_exit", exits.append)
+    cw.run()
+    assert ran == [True] and exits == [0]

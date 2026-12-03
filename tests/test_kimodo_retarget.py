@@ -923,3 +923,13 @@ def test_a_clip_pulled_in_place_still_skips_its_standing_start():
     start, _, _ = kr.loop_trim(placed, rest, parents, order, height=1.6,
                                moving=kr.moving_frames(frames, height=1.6))
     assert start >= 6, "a still frame must not start the cycle"
+
+
+def test_a_finished_run_exits_without_interpreter_teardown(monkeypatch):
+    # Seen on a Linux GPU: the GLB was written, then Blender's module segfaulted while Python
+    # shut down, and the viewer read a finished step as failed. Exit straight after flushing.
+    exits, ran = [], []
+    monkeypatch.setattr(kr, "main", lambda: ran.append(True))
+    monkeypatch.setattr(kr.os, "_exit", exits.append)
+    kr.run()
+    assert ran == [True] and exits == [0]

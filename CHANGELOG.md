@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-03
+
 ### Added
 - **Cameras inside the GLB** (`image_to_3dlab/glb_views.py`): a model can carry the cameras and pictures it was built from, so Pixel Match works from the file alone. The pictures are stored as lossless WebP (every pixel as saved, about a third smaller than PNG), adding about 0.5 MB for front + back and 1.5-3 MB for four views; other glTF readers ignore them. `python -m image_to_3dlab.glb_views embed|extract model.glb` adds them to an older model or takes them out as a `.svviews` folder.
 - **Pixal3D builds keep their cameras inside the GLB**: a model built from pictures now carries them (the `.svviews` folder stays beside it too), so it can be painted from them anywhere it goes.

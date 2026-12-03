@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -279,6 +280,18 @@ def test_a_finished_job_writes_its_provenance(tmp_path):
     assert json.loads(job.result.with_suffix(".provenance.json").read_text())["license"]
     assert job.events[-1]["phase"] == "done"
     assert "hello" in job.log_path.read_text()
+
+
+def test_the_record_names_the_file_it_describes(tmp_path):
+    """Every other step's record carries the output file's hash; tools that check a result
+    against its record refused rigs and moves without one."""
+    job = _fake_job(tmp_path, _write_glb_script())
+    job.record = {"license": {"name": "MIT"}, "classification": "commercial-clear",
+                  "output": {"path": "rig.glb", "sha256": "0" * 64}}   # a move inherits its rig's
+    aa.run_job(job, aa.AnimateJobManager(tmp_path, tmp_path))
+    output = json.loads(job.result.with_suffix(".provenance.json").read_text())["output"]
+    assert output == {"path": "out.glb", "sha256": hashlib.sha256(job.result.read_bytes()).hexdigest(),
+                      "classification": "commercial-clear"}
 
 
 def test_done_is_said_only_after_the_done_event_names_the_file(tmp_path, monkeypatch):

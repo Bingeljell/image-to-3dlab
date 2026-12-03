@@ -237,6 +237,14 @@ def rig_record(name: str, data: bytes, source: dict[str, Any] | None,
     }
 
 
+def with_output(record: dict[str, Any], result: Path) -> dict[str, Any]:
+    """The record plus the file it describes, by name and hash, as every other step's record
+    has. Set last, from the finished file: a move's record starts as a copy of its rig's."""
+    return {**record, "output": {"path": result.name,
+                                 "sha256": hashlib.sha256(result.read_bytes()).hexdigest(),
+                                 "classification": record.get("classification")}}
+
+
 def animation_record(rig: dict[str, Any] | None, preset: dict[str, Any],
                      arm_spread: float) -> dict[str, Any]:
     record = dict(rig or {})
@@ -764,7 +772,7 @@ def run_job(job: AnimateJob, manager: AnimateJobManager = ANIMATE_JOBS) -> None:
         else:
             naming = name_rig_bones(job) if job.kind == "rig" and job.bone_names else None
             set_glb_generator(job.result)   # the rigger's or Blender's own value is not ours
-            write_provenance(job.result.with_suffix(".provenance.json"), job.record)
+            write_provenance(job.result.with_suffix(".provenance.json"), with_output(job.record, job.result))
             # The done event (with the file's path) goes out BEFORE the status flips: a plan polls
             # the status and reads the last event, and the fit check takes seconds. The other order
             # lost a robot's rig mid-plan (2026-10-25).

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Batch the weighted foot-vertex calculations used to ground preset moves.
+
 ## [0.7.0] - 2026-12-03
 
 ### Added

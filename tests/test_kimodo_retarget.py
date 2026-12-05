@@ -933,3 +933,30 @@ def test_a_finished_run_exits_without_interpreter_teardown(monkeypatch):
     monkeypatch.setattr(kr.os, "_exit", exits.append)
     kr.run()
     assert ran == [True] and exits == [0]
+
+
+def test_skin_track_blends_weighted_vertices_and_reuses_rest_transforms(monkeypatch):
+    root, toe = np.eye(4), np.eye(4)
+    toe[0, 3] = 1
+    rest = {"root": root, "toe": toe}
+    parents = {"root": None, "toe": "root"}
+    order = list(rest)
+    turn = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]])
+    frames = [
+        ({"root": np.eye(3), "toe": np.eye(3)}, np.zeros(3)),
+        ({"root": turn, "toe": np.eye(3)}, np.array([1, 2, 3])),
+    ]
+    points = [[2, 0, 0], [0, 1, 0]]
+    weights = [{"root": 0.25, "toe": 0.75}, {"root": 1.0}]
+    inverse, toe_inversions = np.linalg.inv, []
+
+    def count_inverse(matrix):
+        if matrix is toe:
+            toe_inversions.append(matrix)
+        return inverse(matrix)
+
+    monkeypatch.setattr(np.linalg, "inv", count_inverse)
+    track = kr.skin_track(frames, rest, parents, order, points, weights)
+    np.testing.assert_allclose(track, [points, [[1.75, 3.25, 3], [0, 2, 3]]])
+    assert len(toe_inversions) == 1
+    assert kr.skin_track(frames, rest, parents, order, [], []).shape == (2, 0)

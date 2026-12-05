@@ -96,10 +96,32 @@ def build_proxy(mapping: dict[str, str], points: np.ndarray, owners: list[str],
     body = limit_head(skin_radii(points, owners, segments, body_bones, BODY_PERCENTILE),
                       head_bones={by_role["Head"]} if "Head" in by_role else set(),
                       torso_bones={by_role[r] for r in TORSO_ROLES if r in by_role})
-    return Proxy(body=body,
+    side_shoulder = {s: by_role.get(f"{s}Shoulder") for s in SIDES}
+    margin = 0.01 * height
+    return Proxy(body=fit_to_rest_arms(body, arms, segments, side_shoulder, margin),
                  arms=arms,
-                 side_shoulder={s: by_role.get(f"{s}Shoulder") for s in SIDES},
-                 margin=0.01 * height)
+                 side_shoulder=side_shoulder,
+                 margin=margin)
+
+
+def fit_to_rest_arms(body: dict[str, float], arms: dict[str, dict], segments: dict[str, tuple],
+                     side_shoulder: dict[str, str | None], margin: float) -> dict[str, float]:
+    """The body radii, each trimmed to the gap the arms leave in the rest pose.
+
+    The character was built with its arms clear of its body, so no part of the body is
+    thicker than that. Short, wide builds and capes owned by the chest measured torsos so
+    thick their own shoulders sat inside them, and every walk swung the arms out like
+    wings (a caped frog, 63-82 degrees, 2026-12-05). Only ever trims.
+    """
+    fitted = dict(body)
+    for side, arm in arms.items():
+        points = _test_points(segments, arm)
+        for bone in body:
+            if bone == side_shoulder.get(side) or bone not in segments:
+                continue
+            gap = min(point_segment(p, *segments[bone])[0] - r - margin for p, r in points)
+            fitted[bone] = min(fitted[bone], max(gap, 0.0))
+    return fitted
 
 
 def _test_points(seg: dict[str, tuple], arm: dict) -> list[tuple[np.ndarray, float]]:

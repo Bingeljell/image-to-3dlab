@@ -63,6 +63,7 @@ sys.path.insert(0, str(REPO))
 from image_to_3dlab import pixal3d_native
 from image_to_3dlab.blender import MAC_APP, find_blender, missing_help
 from image_to_3dlab.host import APPLE, host_platform
+from image_to_3dlab.phase_timings import timing_line
 from image_to_3dlab.provenance import set_glb_generator
 
 # Only a default for the command builders; main() finds the real one on every OS.
@@ -651,14 +652,18 @@ def main() -> int:
         data = current.read_bytes()
         out_bytes, report = compress_module.compress(
             data, **texture_arguments(args.texture_size, args.drop_surface_maps, args.roughness))
+        export_started = time.monotonic()
         args.output.write_bytes(out_bytes)
+        export_seconds = time.monotonic() - export_started
         timings["compress"] = round(time.time() - step, 1)
         print(f"[compress] {len(data) / 1048576:.1f} -> "
               f"{len(out_bytes) / 1048576:.1f} MB", flush=True)
         if args.drop_surface_maps:
             print("[compress] surface maps dropped: flat and matte", flush=True)
     else:
+        export_started = time.monotonic()
         args.output.write_bytes(current.read_bytes())
+        export_seconds = time.monotonic() - export_started
         report = []
 
     if args.upright:
@@ -710,6 +715,7 @@ def main() -> int:
     record_path = Path(f"{stem}.retopo-repaint.json")
     record_path.write_text(json.dumps(record, indent=2))
 
+    print(timing_line({**timings, "export": export_seconds}), flush=True)
     emit_stage("done", f"Finished at {record['size_bytes'] / 1048576:.1f} MB")
     print(f"[retopo-repaint] done in {record['total_seconds']:.0f}s -> {args.output} "
           f"({record['size_bytes'] / 1048576:.1f} MB); record {record_path.name}", flush=True)

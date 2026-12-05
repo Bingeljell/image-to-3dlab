@@ -409,7 +409,7 @@ def test_the_calmed_mesh_has_its_own_step_file(tmp_path):
 
 
 @pytest.mark.parametrize("paint", [False, True])
-def test_worker_preserves_provenance_on_resume(tmp_path, monkeypatch, paint):
+def test_worker_preserves_provenance_on_resume(tmp_path, monkeypatch, capsys, paint):
     import json
     import sys
 
@@ -432,6 +432,9 @@ def test_worker_preserves_provenance_on_resume(tmp_path, monkeypatch, paint):
         argv.append("--skip-paint")
     monkeypatch.setattr(sys, "argv", argv)
     assert rr.main() == 0
+    from image_to_3dlab.phase_timings import phase_seconds
+
+    assert phase_seconds(capsys.readouterr().out)["export"] >= 0
     record = p.read_model_record(output)
     assert record["source_record"]["license"]["name"] == "Shape"
     if paint:

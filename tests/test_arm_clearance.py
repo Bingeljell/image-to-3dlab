@@ -137,3 +137,44 @@ def test_hair_or_a_helmet_does_not_widen_the_head_past_the_torso():
     assert capped["chest"] == 0.083 and capped["neck"] == 0.05
     plain = {"spine": 0.075, "chest": 0.089, "head": 0.09}
     assert ac.limit_head(plain, head_bones={"head"}, torso_bones={"spine", "chest"}) == plain
+
+
+def test_a_body_is_never_thicker_than_the_gap_its_rest_arms_leave():
+    """A short, wide build (a frog in a cape, 2026-12-05) measured a torso so thick its own
+    shoulders sat inside it, and every walk flung the arms out like wings. The character
+    was built with its arms clear of its body, so the body is no thicker than that gap."""
+    mapping = {"b1": "Chest", "b3": "LeftArm", "b4": "LeftForeArm", "b5": "LeftHand"}
+    segments = {"b1": (V([0.0, 0, 1.2]), V([0.0, 0, 1.45])),
+                "b3": (V([0.2, 0, 1.45]), V([0.3, 0, 1.2])),
+                "b4": (V([0.3, 0, 1.2]), V([0.35, 0, 1.0])),
+                "b5": (V([0.35, 0, 1.0]), V([0.37, 0, 0.9]))}
+    # a cape owned by the chest: its vertices hang 0.4 out, far past the arm
+    cape = [[0.4 * np.cos(a), 0.4 * np.sin(a), 1.3] for a in np.linspace(0, 2 * np.pi, 40)]
+    arm = [[0.3, 0.03, 1.2], [0.33, 0.03, 1.1], [0.36, 0.03, 0.95]]
+    points = np.array(cape + arm)
+    owners = ["b1"] * len(cape) + ["b3", "b4", "b5"]
+    proxy = ac.build_proxy(mapping, points, owners, segments, height=1.8)
+    seg = {"chest": segments["b1"], "uarm": segments["b3"], "farm": segments["b4"], "hand": segments["b5"]}
+    renamed = ac.Proxy(body={"chest": proxy.body["b1"]},
+                       arms={"Left": {"upper": "uarm", "fore": "farm", "hand": "hand",
+                                      "radius": {"uarm": proxy.arms["Left"]["radius"]["b3"],
+                                                 "farm": proxy.arms["Left"]["radius"]["b4"],
+                                                 "hand": proxy.arms["Left"]["radius"]["b5"]}}},
+                       side_shoulder={"Left": None, "Right": None}, margin=proxy.margin)
+    assert proxy.body["b1"] < 0.4
+    assert _clearance(seg, renamed) >= -1e-9
+    assert ac.swing_degrees(ac.arm_swing(seg, renamed, "Left")) == pytest.approx(0.0, abs=1e-6)
+
+
+def test_a_slim_body_keeps_its_measured_thickness():
+    """The cap only ever trims: a torso already clear of its rest arms is left as measured."""
+    mapping = {"b1": "Chest", "b3": "LeftArm", "b4": "LeftForeArm", "b5": "LeftHand"}
+    segments = {"b1": (V([0.0, 0, 1.2]), V([0.0, 0, 1.45])),
+                "b3": (V([0.2, 0, 1.45]), V([0.45, 0, 1.3])),
+                "b4": (V([0.45, 0, 1.3]), V([0.6, 0, 1.1])),
+                "b5": (V([0.6, 0, 1.1]), V([0.65, 0, 1.0]))}
+    torso = [[0.12 * np.cos(a), 0.12 * np.sin(a), 1.3] for a in np.linspace(0, 2 * np.pi, 40)]
+    points = np.array(torso + [[0.45, 0.03, 1.3], [0.5, 0.03, 1.2], [0.62, 0.03, 1.05]])
+    owners = ["b1"] * len(torso) + ["b3", "b4", "b5"]
+    proxy = ac.build_proxy(mapping, points, owners, segments, height=1.8)
+    assert proxy.body["b1"] == pytest.approx(0.12, abs=1e-6)

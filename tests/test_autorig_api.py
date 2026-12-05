@@ -892,3 +892,42 @@ def test_an_animate_worker_is_stopped_and_the_slot_freed_when_its_pid_note_canno
         assert job.process.poll() is not None
     finally:
         kill_and_reap(job.process)
+
+
+def test_rig_timing_patch_measures_vendor_boundaries_and_is_idempotent(tmp_path):
+    from image_to_3dlab.phase_timings import phase_seconds
+
+    demo = tmp_path / "demo.py"
+    demo.write_text(
+        "import time\n"
+        "def start_bpy_server(): pass\n"
+        "def wait_for_bpy_server(): pass\n"
+        "def load_model(*args): pass\n"
+        "def run_rig(model_ckpt, hf_path):\n"
+        "    load_model(model_ckpt, hf_path)\n"
+        "if __name__ == '__main__':\n"
+        "    server_proc = start_bpy_server()\n"
+        "    wait_for_bpy_server()\n"
+        "    run_rig('test', None)\n"
+    )
+    exporter = tmp_path / "src/rig_package/parser/bpy.py"
+    exporter.parent.mkdir(parents=True)
+    exporter.write_text(
+        "from types import SimpleNamespace as NS\n"
+        "filepath = 'model.glb'\n"
+        "bpy = NS(ops=NS(export_scene=NS(gltf=lambda **kw: None)))\n"
+        "if __name__ == '__main__':\n"
+        "    if True:\n"
+        "        if True:\n"
+        "            bpy.ops.export_scene.gltf(filepath=filepath)\n"
+    )
+    assert aa.ensure_rig_timing_patch(tmp_path) is None
+    patched = demo.read_text()
+    assert aa.ensure_rig_timing_patch(tmp_path) is None
+    assert demo.read_text() == patched
+    import subprocess
+
+    result = subprocess.run([sys.executable, str(demo)], check=True, capture_output=True, text=True)
+    assert set(phase_seconds(result.stdout)) == {"model_load", "blender_startup"}
+    result = subprocess.run([sys.executable, str(exporter)], check=True, capture_output=True, text=True)
+    assert set(phase_seconds(result.stdout)) == {"export"}

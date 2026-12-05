@@ -43,6 +43,7 @@ if str(REPO) not in sys.path:
 import usage_api
 
 from image_to_3dlab import bone_names, cuda_arch, host, processes
+from image_to_3dlab.phase_timings import phase_seconds, timing_line
 from image_to_3dlab.provenance import set_glb_generator, write_provenance
 
 OUTPUT_ROOT = REPO / "output" / "animate"
@@ -306,6 +307,48 @@ def ensure_port_patch(root: Path = SKINTOKENS) -> str | None:
         return None
     except Exception as exc:
         return f"note: SkinTokens keeps its fixed ports ({exc})"
+
+
+def ensure_rig_timing_patch(root: Path = SKINTOKENS) -> str | None:
+    """Add timings when the installed rig tool has the expected call sites."""
+    edits = {
+        "demo.py": (
+            ("model_load", "    load_model(model_ckpt, hf_path)\n"),
+            ("blender_startup", "    server_proc = start_bpy_server()\n    wait_for_bpy_server()\n"),
+        ),
+        "src/rig_package/parser/bpy.py": (
+            ("export", "            bpy.ops.export_scene.gltf(filepath=filepath)\n"),
+        ),
+    }
+    changes = {}
+    try:
+        for relative, groups in edits.items():
+            path = root / relative
+            text = path.read_text(encoding="utf-8")
+            updated = text
+            for phase, anchor in groups:
+                indent = anchor[:len(anchor) - len(anchor.lstrip())]
+                message = 'Phase times (s): {"' + phase + '": %.3f}'
+                suffix = (
+                    f"{indent}print({message!r} % (i2l_time.monotonic() - i2l_phase_started), flush=True)\n"
+                )
+                if suffix in updated:
+                    continue
+                if updated.count(anchor) != 1:
+                    return f"Timing unavailable for {phase.replace('_', ' ')} in this rig tool."
+                prefix = (
+                    f"{indent}import time as i2l_time\n"
+                    f"{indent}i2l_phase_started = i2l_time.monotonic()\n"
+                )
+                updated = updated.replace(anchor, prefix + anchor + suffix)
+            if updated != text:
+                compile(updated, str(path), "exec")
+                changes[path] = updated
+        for path, updated in changes.items():
+            path.write_text(updated, encoding="utf-8")
+    except (OSError, SyntaxError, UnicodeError):
+        return "Could not add phase timings to this rig tool."
+    return None
 
 
 def installed_version(root: Path, package: str) -> str | None:
@@ -706,15 +749,17 @@ def _run_commands(job: AnimateJob, ports: dict[str, str]) -> int:
     code = 0
     for command, cwd in job.commands:
         if job.kind == "rig" and Path(cwd) == SKINTOKENS:
-            note = ensure_port_patch(SKINTOKENS)
-            if note:
-                job.append_log(note)
+            for patch in (ensure_port_patch, ensure_rig_timing_patch):
+                if note := patch(SKINTOKENS):
+                    job.append_log(note)
             try:
                 note = ensure_diffusers(SKINTOKENS)
             except (OSError, subprocess.CalledProcessError) as exc:
                 note = f"note: could not repair diffusers for the auto-rig ({exc})"
             if note:
                 job.append_log(note)
+        phases = {}
+        started = time.monotonic()
         job.process = subprocess.Popen(
             command, cwd=str(cwd),
             env=processes.child_env(HF_HUB_OFFLINE="1", **ports),
@@ -728,7 +773,12 @@ def _run_commands(job: AnimateJob, ports: dict[str, str]) -> int:
             line = raw.rstrip("\n")
             if line:
                 job.append_log(line)
+                phases.update(phase_seconds(line))
         code = job.process.wait()
+        if job.kind == "rig" and Path(cwd) == SKINTOKENS:
+            phases["step_work"] = time.monotonic() - started
+        if phases:
+            job.append_log(timing_line(phases))
         if code != 0 or job.cancel_requested:
             break
     return code

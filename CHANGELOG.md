@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The rig tool reports model loading, Blender startup, and export durations.
 - Finish logs measured processing phases and the final file write.
 - Preset moves report Blender startup, rig import, processing, and export durations.
 - Pixal3D logs native processing and the model-load and export laps the runtime reports.

@@ -576,18 +576,33 @@ def skin_track(frames, rest, parents, order, points, weights) -> np.ndarray:
     ``{bone: weight}`` dict per point. This is what Blender's armature modifier does,
     and it lets the floor be measured on the actual sole instead of the ankle.
     """
-    points = np.asarray(points, dtype=float)
+    point_count = min(len(points), len(weights))
+    if not point_count:
+        return np.asarray([[] for _ in frames])
+    homogeneous = np.column_stack((np.asarray(points[:point_count], dtype=float), np.ones(point_count)))
+
+    # Group the weighted samples once. Applying each bone to a batch avoids a Python
+    # loop over every vertex on every frame.
+    groups = {}
+    for index, pair in enumerate(weights[:point_count]):
+        for bone, weight in pair.items():
+            indices, strengths = groups.setdefault(bone, ([], []))
+            indices.append(index)
+            strengths.append(float(weight))
+    influences = [
+        (bone, np.linalg.inv(rest[bone]), indices,
+         homogeneous[indices] * np.asarray(strengths)[:, None])
+        for bone, (indices, strengths) in groups.items()
+    ]
+
     out = []
     for world_rot, root_pos in frames:
         pose = pose_matrices(rest, parents, order, world_rot, root_pos)
-        moved = {b: pose[b] @ np.linalg.inv(rest[b]) for b in order}
-        frame = []
-        for point, pair in zip(points, weights):
-            total = np.zeros(3)
-            for bone, weight in pair.items():
-                total += float(weight) * (moved[bone] @ np.append(point, 1.0))[:3]
-            frame.append(total)
-        out.append(frame)
+        positions = np.zeros((point_count, 3))
+        for bone, inverse_rest, indices, weighted_points in influences:
+            transform = pose[bone] @ inverse_rest
+            positions[indices] += weighted_points @ transform[:3].T
+        out.append(positions)
     return np.asarray(out)
 
 

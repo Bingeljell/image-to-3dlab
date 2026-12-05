@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Walks no longer raise the arms on short, wide characters** (`scripts/arm_clearance.py`): a body that measured thicker than the gap its arms leave at rest (a caped frog, a robed mushroom) pushed every walk's arms out like wings, 60-105 degrees. The body outline is now trimmed to that rest-pose gap, so arms swing at about the angle the character was built with.
+- **Characters with big boots or long feet no longer hop when they walk** (`scripts/kimodo_retarget.py`): pointing toes-down at push-off, as the motion does, a long boot went through the floor and the whole body was lifted clear on every step (a gnome's hips bobbed 13% of his height). The foot now tips up at the ankle instead, never past the angle it was built with, and the body is lifted only for what is left: his walk bobs 4%, a jog 3%.
 
 ## [0.7.0] - 2026-12-03
 

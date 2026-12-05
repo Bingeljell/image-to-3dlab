@@ -22,6 +22,8 @@ from typing import Any
 
 from usage_api import CLIENT_HEADER
 
+from image_to_3dlab.phase_timings import phase_seconds
+
 HISTORY_NAME = ".activity.jsonl"
 TERMINAL = {"done", "error", "cancelled"}
 STALL_SECONDS = 180
@@ -134,6 +136,8 @@ class Chain:
     note: str = ""                                                   # why a run ended early, calmly
     step_seconds: dict[str, float] = field(default_factory=dict)      # how long each finished step took
 
+    step_phase_seconds: dict[str, dict[str, float]] = field(default_factory=dict)
+
     def to_dict(self, now: float | None = None) -> dict[str, Any]:
         now = time.time() if now is None else now
         return {
@@ -142,6 +146,7 @@ class Chain:
             "log": self.log, "full_log": self.full_log[-4000:], "error": self.error,
             "made": {k: v for k, v in self.made.items() if v}, "first_move": self.first_move, "note": self.note,
             "step_seconds": dict(self.step_seconds),
+            "step_phase_seconds": dict(self.step_phase_seconds),
             "elapsed": round(now - self.started, 1), "step_elapsed": round(now - self.step_started, 1),
             "stalled": self.status == "running" and now - self.last_change > STALL_SECONDS,
         }
@@ -292,6 +297,9 @@ class ChainRunner:
                 break
             self.sleep(self.poll)
         status = payload.get("status")
+        timings = phase_seconds(chain.full_log)
+        if timings:
+            chain.step_phase_seconds[step] = timings
         if chain.cancel_requested:
             if status == "done":
                 self._record(chain, step, payload)
@@ -470,6 +478,8 @@ class ChainRunner:
                                           "finished": "finished", "rigged": "rigged",
                                           "animated": "animated"}.get(step, ""), None),
                   "log": str(log or "")[-3000:]}
+        if timings := chain.step_phase_seconds.get(step):
+            record["phase_seconds"] = timings
         append_history(self.output, record)
 
 

@@ -2919,7 +2919,8 @@ def _job_status_payload(job: Job) -> dict[str, Any]:
     if job.status == "done" and OUTPUT_ROOT in job.output_path.parents and job.output_path.is_file():
         # where the model landed, as the studio's Library names it, so a chain can carry on
         model = job.output_path.relative_to(OUTPUT_ROOT).as_posix()
-    return {"status": job.status, "last_event": job.events[-1] if job.events else None, "model": model}
+    return {"status": job.status, "last_event": job.events[-1] if job.events else None,
+            "model": model, "log_tail": "\n".join(job.log_lines)[-4000:]}
 
 
 class Handler(SimpleHTTPRequestHandler):

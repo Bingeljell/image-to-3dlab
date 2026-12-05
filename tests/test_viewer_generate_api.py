@@ -427,7 +427,7 @@ def test_job_status_payload_reports_last_event(tmp_path):
 def test_job_status_payload_handles_no_events_yet(tmp_path):
     job = api.Job("0" * 32, tmp_path, tmp_path / "a.png", tmp_path / "m.glb", {}, "trellis")
     payload = api._job_status_payload(job)
-    assert payload == {"status": "queued", "last_event": None, "model": None}
+    assert payload == {"status": "queued", "last_event": None, "model": None, "log_tail": ""}
 
 
 def test_job_status_payload_names_the_model_once_it_is_on_disk(tmp_path, monkeypatch):

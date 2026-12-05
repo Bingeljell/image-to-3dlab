@@ -705,3 +705,19 @@ def test_a_run_whose_thread_cannot_start_does_not_hold_the_slot(tmp_path, monkey
     assert chain.status == "error" and "can't start new thread" in chain.error
     assert runner.running() is None
     runner.submit(aa.Chain(title="next", steps=["picture"], prompt="next"), background=False)
+
+
+def test_phase_times_survive_the_step_log_and_are_returned_by_the_chain(tmp_path):
+    class TimedJobs(FakeJobs):
+        def __call__(self, method, path, body, content_type):
+            status, payload = super().__call__(method, path, body, content_type)
+            if method == "GET" and "/generate/" in path:
+                payload["log_tail"] += '\nPhase times (s): {"step_work": 2.5, "export": 0.75}\n'
+            return status, payload
+
+    runner = aa.ChainRunner(tmp_path, TimedJobs(tmp_path), poll=0, sleep=lambda _: None)
+    chain = aa.Chain(title="shape", steps=["picture", "model"], prompt="a shape")
+    runner.submit(chain, background=False)
+
+    assert chain.to_dict()["step_phase_seconds"] == {"model": {"step_work": 2.5, "export": 0.75}}
+    assert aa.read_history(tmp_path)[0]["phase_seconds"] == {"step_work": 2.5, "export": 0.75}

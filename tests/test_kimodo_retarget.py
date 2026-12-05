@@ -933,3 +933,78 @@ def test_a_finished_run_exits_without_interpreter_teardown(monkeypatch):
     monkeypatch.setattr(kr.os, "_exit", exits.append)
     kr.run()
     assert ran == [True] and exits == [0]
+
+
+def _long_boot_rig(toe_down_deg=70.0, lift=0.0):
+    """A humanoid in boots as long as a third of its height, its left foot pointing toes-down
+    as a mocap foot does at push-off. Returns the rig, one frame and the boots' sole points."""
+    parents, heads, roles = _humanoid()
+    for side, sx in (("L", -1.0), ("R", 1.0)):
+        tip = f"{side}toetip"
+        parents[tip] = roles[f"{side}toe"]
+        heads[tip] = np.array([0.1 * sx, 0.5, 0.0])
+        roles[tip] = tip
+    rest, tails = _rest_and_tails(parents, heads)
+    order = _order(parents)
+    mapping, _ = kr.map_skintokens_to_soma(parents, heads)
+    up = np.array([0.0, 0.0, 1.0])
+    a = np.radians(toe_down_deg)
+    c, s = np.cos(a), np.sin(a)
+    down = np.array([[1, 0, 0], [0, c, s], [0, -s, c]])   # turns +Y (forward) toward -Z
+    world = {b: np.eye(3) for b in order}
+    for b in kr._subtree(roles["Lfoot"], parents):
+        world[b] = down
+    floor = kr._rest_floor(rest, tails, mapping, up)
+    points, weights = [], []
+    for side in ("L", "R"):
+        for role in (f"{side}toe", f"{side}toetip"):
+            points.append(heads[roles[role]])
+            weights.append({roles[f"{side}toe"]: 1.0})
+    root = heads[order[0]] + np.array([0.0, 0.0, lift])
+    return parents, roles, rest, tails, order, mapping, up, [(world, root)], floor, np.array(points), weights
+
+
+def _lowest(frames, rest, parents, order, points, weights, up):
+    return float((kr.skin_track(frames, rest, parents, order, points, weights) @ up).min())
+
+
+def test_a_long_boot_pointing_down_tips_up_instead_of_lifting_the_body():
+    """A gnome's boots are a third of his height. Pointing toes-down at push-off, as the mocap
+    foot does, they went 17% of his height through the floor, and grounding lifted the whole
+    body clear on every step: a hop (2026-12-05). The foot now tips up at the ankle instead."""
+    parents, roles, rest, tails, order, mapping, up, frames, floor, pts, wts = _long_boot_rig()
+    assert _lowest(frames, rest, parents, order, pts, wts, up) < floor - 0.2
+    out = kr.tip_feet_out_of_floor(frames, rest, parents, order, tails, mapping, floor, pts, wts, up)
+    assert _lowest(out, rest, parents, order, pts, wts, up) >= floor - 1e-3
+    assert np.allclose(out[0][1], frames[0][1])                          # the body stays put
+    assert np.allclose(out[0][0][roles["Rfoot"]], frames[0][0][roles["Rfoot"]])  # other foot too
+
+
+def test_a_boot_in_the_air_keeps_its_pointed_toe():
+    parents, roles, rest, tails, order, mapping, up, frames, floor, pts, wts = _long_boot_rig(lift=0.8)
+    assert _lowest(frames, rest, parents, order, pts, wts, up) > floor
+    out = kr.tip_feet_out_of_floor(frames, rest, parents, order, tails, mapping, floor, pts, wts, up)
+    assert np.allclose(out[0][0][roles["Lfoot"]], frames[0][0][roles["Lfoot"]])
+
+
+def test_a_foot_is_never_tipped_past_the_angle_it_was_built_with():
+    """Through the floor while already at its rest angle (a body standing too low) is
+    grounding's job: tipping the toe further up would only make a tiptoe heel-stand."""
+    parents, roles, rest, tails, order, mapping, up, frames, floor, pts, wts = _long_boot_rig(
+        toe_down_deg=0.0, lift=-0.1)
+    out = kr.tip_feet_out_of_floor(frames, rest, parents, order, tails, mapping, floor, pts, wts, up)
+    assert np.allclose(out[0][0][roles["Lfoot"]], frames[0][0][roles["Lfoot"]])
+
+
+
+def test_a_boot_pointing_down_and_back_tips_forward_not_round():
+    """At push-off the gnome's boot pointed down and a little back. Judged by its angle to the
+    floor alone, it was turned "up" the back way and spun round to face backwards between two
+    frames (2026-12-05). It must come up toward the front."""
+    parents, roles, rest, tails, order, mapping, up, frames, floor, pts, wts = _long_boot_rig(
+        toe_down_deg=110.0)
+    out = kr.tip_feet_out_of_floor(frames, rest, parents, order, tails, mapping, floor, pts, wts, up)
+    assert _lowest(out, rest, parents, order, pts, wts, up) >= floor - 1e-3
+    pose = kr.pose_matrices(rest, parents, order, *out[0])
+    seg = kr.posed_segments(rest, pose, tails, [roles["Ltoe"]])[roles["Ltoe"]]
+    assert float((seg[1] - seg[0]) @ np.array([0.0, 1.0, 0.0])) > 0    # the toe points forward

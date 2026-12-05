@@ -733,6 +733,122 @@ def plant_feet(frames, rest, parents, order, tails, mapping, floor: float, heigh
     return moved
 
 
+def _lowest_sole(world, root, rest, parents, order, sole, sole_weights, up=Z_UP) -> float:
+    """Height of the lowest sole vertex in one pose."""
+    track = skin_track([(world, root)], rest, parents, order, sole, sole_weights)
+    return float((track @ up).min())
+
+
+def _tip_foot(world, chain, axis, angle: float) -> dict:
+    """`world` with the foot chain turned by ANGLE (radians) about AXIS through the ankle."""
+    spin = _rotate_about(axis, angle)
+    out = dict(world)
+    for b in chain:
+        out[b] = spin @ np.asarray(world[b])
+    return out
+
+
+def _facing(pose, legs, flip: float, up=Z_UP) -> np.ndarray | None:
+    """The way the character faces in this pose, level: square to the line between its hips.
+
+    `flip` (+1 or -1) says which side of that line is the front, as measured at rest.
+    """
+    side = _horizontal(pose[legs[0]][:3, 3] - pose[legs[1]][:3, 3], up)
+    if np.linalg.norm(side) < 1e-9:
+        return None
+    return flip * np.cross(up, side / np.linalg.norm(side))
+
+
+def _stride_pitch(arm, forward, up=Z_UP) -> float:
+    """A foot's angle in the plane it strides in: 0 level and forward, -90 straight down,
+    below -90 pointing down and back.
+
+    The plain angle to the floor cannot tell a boot pointing down and back at push-off from
+    one pointing down and forward, and turning it "up" by that angle flipped the boot round
+    to face backwards (2026-12-05).
+    """
+    return float(np.arctan2(float(arm @ up), float(arm @ forward)))
+
+
+def _clearing_tip(world, root, chain, axis, room, floor, rest, parents, order, sole,
+                  sole_weights, up=Z_UP, steps: int = 20) -> float:
+    """Smallest toe-up tip (radians, at most `room`) that lifts the sole clear of the floor."""
+    def low(angle):
+        probe = _tip_foot(world, chain, axis, angle)
+        return _lowest_sole(probe, root, rest, parents, order, sole, sole_weights, up)
+
+    if low(room) < floor:
+        return room                                     # even its rest angle is not enough
+    lo, hi = 0.0, room
+    for _ in range(steps):
+        mid = (lo + hi) / 2
+        lo, hi = (lo, mid) if low(mid) >= floor else (mid, hi)
+    return hi
+
+
+def tip_feet_out_of_floor(frames, rest, parents, order, tails, mapping, floor: float,
+                          points, weights, up=Z_UP, smooth_frames: int = GROUND_SMOOTH_FRAMES):
+    """Tip a foot up at the ankle, no further than its rest angle, until its sole clears the floor.
+
+    A mocap foot points toes-down at push-off. A person's foot is short, so its toes barely
+    dip; a gnome's boots are a third of his height, and pointing down they went 17% of his
+    height through the floor. Grounding then lifted the whole body clear on every step, and
+    he hopped (2026-12-05). Tipping the foot back toward the angle it was built with clears
+    the floor without moving the body. Grounding still lifts whatever is left: a foot already
+    at its rest angle is never tipped further, and a foot in the air is left alone.
+
+    The tip eases in and out over `smooth_frames`: tipped on one frame and not the next, the
+    in-between poses (and a loop's blended seam) stabbed the floor again.
+
+    `points` [P, 3] and `weights` (one {bone: weight} per point) are the sole vertices, as
+    `foot_vertices` gives them.
+    """
+    frames = [(dict(world), np.array(root, dtype=float)) for world, root in frames]
+    points = np.asarray(points, dtype=float)
+    if not len(points) or not frames:
+        return frames
+    by_role = {role: bone for bone, role in mapping.items()}
+    legs = (by_role.get("LeftLeg"), by_role.get("RightLeg"))
+    if None in legs:
+        return frames
+    rest_side = _horizontal(rest[legs[0]][:3, 3] - rest[legs[1]][:3, 3], up)
+    for foot, toe in _foot_sides(mapping, rest):
+        chain = _subtree(foot, parents)
+        mine = [i for i, w in enumerate(weights)
+                if sum(v for b, v in w.items() if b in chain) > 0.5]
+        if not mine:
+            continue
+        sole, sole_weights = points[mine], [weights[i] for i in mine]
+        tip_bone = toe or foot
+        rest_arm = np.asarray(tails[tip_bone]) - rest[foot][:3, 3]
+        flip = 1.0 if float(np.cross(up, rest_side) @ rest_arm) >= 0 else -1.0
+        rest_forward = _facing(rest, legs, flip, up)
+        if rest_forward is None:
+            continue
+        rest_pitch = _stride_pitch(rest_arm, rest_forward, up)
+        need, room, axes = [], [], []
+        for world, root in frames:
+            pose = pose_matrices(rest, parents, order, world, root)
+            ankle, tip = pose[foot][:3, 3], _tip(pose, rest, tails, tip_bone)
+            forward = _facing(pose, legs, flip, up)
+            axis = np.cross(forward, up) if forward is not None else None   # a positive turn lifts the toe forward
+            space = (max(0.0, rest_pitch - _stride_pitch(np.asarray(tip) - ankle, forward, up))
+                     if axis is not None else 0.0)
+            sunk = _lowest_sole(world, root, rest, parents, order, sole, sole_weights, up) < floor
+            need.append(_clearing_tip(world, root, chain, axis, space, floor, rest, parents,
+                                      order, sole, sole_weights, up) if sunk and space > 1e-6 else 0.0)
+            room.append(space)
+            axes.append(axis)
+        need = np.array(need)
+        if not need.any():
+            continue
+        angle = np.minimum(np.maximum(_moving_average(need, smooth_frames), need), room)
+        for index, ((world, root), axis) in enumerate(zip(frames, axes)):
+            if angle[index] > 1e-9:
+                frames[index] = (_tip_foot(world, chain, axis, float(angle[index])), root)
+    return frames
+
+
 def planted_tilt(frames, rest, parents, order, tails, mapping, floor: float, height: float,
                  up=Z_UP, tolerance: float = PLANT_TOLERANCE) -> float:
     """The worst planted toe tip's height above the ankle, against its rest height, as a share of
@@ -1249,7 +1365,8 @@ def main() -> None:  # pragma: no cover - needs bpy
 
     sole_points, sole_weights = foot_vertices(arm, mapping)
     mesh_low, mesh_high = mesh_bounds(arm, up)
-    if len(sole_points) and np.isfinite(mesh_low) and mesh_high > mesh_low:
+    skinned_soles = len(sole_points) and np.isfinite(mesh_low) and mesh_high > mesh_low
+    if skinned_soles:
         floor, height = mesh_low, mesh_high - mesh_low
         def track(fs):
             return skin_track(fs, rest, parents, order, sole_points, sole_weights)
@@ -1267,6 +1384,12 @@ def main() -> None:  # pragma: no cover - needs bpy
                                            moving=moving_frames(travelling, height, up))
         trim = (start, end, candidates)
         frames = frames[start:end]
+    if not args.no_ground and skinned_soles:
+        dip = penetration(track(frames), floor, height, up)
+        frames = tip_feet_out_of_floor(frames, rest, parents, order, tails, mapping, floor,
+                                       sole_points, sole_weights, up)
+        print(f"feet: tipped out of the floor, {100 * dip:.2f}% -> "
+              f"{100 * penetration(track(frames), floor, height, up):.2f}% of height left to lift")
     if not args.no_ground:
         frames = ground_frames(frames, rest, parents, order, tails, mapping, floor, up,
                                track=track(frames))

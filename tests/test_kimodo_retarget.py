@@ -933,3 +933,11 @@ def test_a_finished_run_exits_without_interpreter_teardown(monkeypatch):
     monkeypatch.setattr(kr.os, "_exit", exits.append)
     kr.run()
     assert ran == [True] and exits == [0]
+
+
+def test_move_phase_times_keep_import_work_and_export_separate():
+    from scripts.kimodo_retarget import move_phase_seconds
+
+    assert move_phase_seconds(1, 3, 5, 12, 16) == {
+        "blender_startup": 2, "rig_import": 2, "step_work": 7, "export": 4,
+    }

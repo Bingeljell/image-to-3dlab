@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Preset moves report Blender startup, rig import, processing, and export durations.
 - Studio step history and job results keep measured phase durations from worker logs.
 
 ## [0.7.0] - 2026-12-03

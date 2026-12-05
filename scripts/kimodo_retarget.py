@@ -31,6 +31,7 @@ import argparse
 import itertools
 import os
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -1172,6 +1173,16 @@ def foot_vertices(arm, mapping):  # pragma: no cover - needs bpy
     return np.asarray(points), weights
 
 
+def move_phase_seconds(started: float, ready: float, imported: float,
+                       export_started: float, exported: float) -> dict[str, float]:
+    return {
+        "blender_startup": ready - started,
+        "rig_import": imported - ready,
+        "step_work": export_started - imported,
+        "export": exported - export_started,
+    }
+
+
 def main() -> None:  # pragma: no cover - needs bpy
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--rig", required=True, type=Path, help="SkinTokens-rigged GLB")
@@ -1198,11 +1209,14 @@ def main() -> None:  # pragma: no cover - needs bpy
                     help="degrees to tilt hanging arms outward, for bulky characters (try 8-15)")
     args = ap.parse_args()
 
+    blender_started = time.monotonic()
     import bpy
     from mathutils import Matrix
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    ready = time.monotonic()
     bpy.ops.import_scene.gltf(filepath=str(args.rig))
+    imported = time.monotonic()
     for o in list(bpy.data.objects):  # SkinTokens' `glTF_not_exported` helper
         if o.type == "MESH" and o.name.startswith("Icosphere"):
             bpy.data.objects.remove(o, do_unlink=True)
@@ -1327,7 +1341,14 @@ def main() -> None:  # pragma: no cover - needs bpy
     print("side check:", {k: v for k, v in mapping.items() if v in ("LeftHand", "RightHand", "Head")})
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
+    export_started = time.monotonic()
     bpy.ops.export_scene.gltf(filepath=str(args.out), export_format="GLB", export_animations=True)
+    exported = time.monotonic()
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from image_to_3dlab.phase_timings import timing_line
+
+    print(timing_line(move_phase_seconds(blender_started, ready, imported, export_started, exported)),
+          flush=True)
     if args.blend:
         bpy.ops.wm.save_as_mainfile(filepath=str(args.blend))
 

@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -47,6 +48,7 @@ from image_to_3dlab.glb_turn import turn_cameras, turn_glb
 from image_to_3dlab.host import executable
 from image_to_3dlab.matte import cut_out, fallback_note, is_matted, matte_model
 from image_to_3dlab.models_home import vendor_models
+from image_to_3dlab.phase_timings import timing_line
 from image_to_3dlab.provenance import (
     LICENSES,
     pixal3d_four_views,
@@ -598,6 +600,19 @@ def kernel_noise(line: str) -> bool:
     return line.startswith(("ggml_metal", "ggml_hip", "ggml_cuda")) or "loaded kernel" in line
 
 
+def native_phase_seconds(lines: list[str], seconds: float) -> dict[str, float]:
+    """Keep the native runtime total and any separately reported load or export laps."""
+    phases = {"step_work": seconds}
+    for key, pattern in (
+        ("reported_model_load", r"\[cond\] load [^()]+ \((\d+(?:\.\d+)?)s\)"),
+        ("export", r"\[post\] (?:GLB \+ PNG|PLY) write \((\d+(?:\.\d+)?)s\)"),
+    ):
+        laps = [float(match[1]) for line in lines if (match := re.fullmatch(pattern, line.strip()))]
+        if laps:
+            phases[key] = round(sum(laps), 3)
+    return phases
+
+
 def stage_from_banner(line: str) -> tuple[str, int] | None:
     """Turn a `[n/6] ...` banner into (stage_id, percent), or None.
 
@@ -804,6 +819,8 @@ def main() -> int:
                   if load_shape is None and shape_supported(args.cli) else None)
     if load_shape is not None:
         print(f"[pixal3d] repainting the saved shape {load_shape.name}", flush=True)
+    native_started = time.monotonic()
+    native_laps = []
     process = subprocess.Popen(
         command, cwd=str(PIXAL3D_ROOT), stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, text=True, bufsize=1,
@@ -818,13 +835,17 @@ def main() -> int:
             process.kill()
             raise SystemExit(f"trellis-cli ignored {STEPS_ENV}; stopped before wasting "
                              "the run. Re-apply scripts/patch_pixal3d_steps.py and rebuild")
+        if line.lstrip().startswith(("[cond] load ", "[post]")):
+            native_laps.append(line)
         if not kernel_noise(line):
             print(line, flush=True)
     code = process.wait()
+    native_seconds = time.monotonic() - native_started
     if code != 0:
         raise SystemExit(f"trellis-cli exited with code {code}")
     if not args.output.is_file():
         raise SystemExit(f"trellis-cli exited 0 without writing {args.output}")
+    print(timing_line(native_phase_seconds(native_laps, native_seconds)), flush=True)
     set_glb_generator(args.output)   # the manifest below hashes the file that ships
     face_front(args.output)
     added = store_views(args.output)   # after the turn, so the stored cameras are the turned ones

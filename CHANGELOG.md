@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Preset moves report Blender startup, rig import, processing, and export durations.
+- Pixal3D logs native processing and the model-load and export laps the runtime reports.
 - Studio step history and job results keep measured phase durations from worker logs.
 
 ## [0.7.0] - 2026-12-03

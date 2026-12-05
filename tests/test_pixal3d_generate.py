@@ -938,3 +938,19 @@ def test_a_shape_without_its_record_is_allowed(tmp_path):
     shape = tmp_path / "loose.shape.bin"
     shape.write_bytes(b"x")
     assert px.reuse_problem(shape, has_back=True) is None
+
+
+def test_native_phase_times_use_reported_load_and_write_laps():
+    from scripts.pixal3d_generate import native_phase_seconds
+
+    lines = [
+        "      [cond] load dinov3 + naf (1.2s)",
+        "      [cond] flow (load + runner + sampler) (8.0s)",
+        "      [cond] load shape_dec (2.2s)",
+        "      [post] GLB + PNG write (0.9s)",
+        "      [post] PLY write (0.3s)",
+    ]
+    assert native_phase_seconds(lines, 20) == {
+        "step_work": 20, "reported_model_load": 3.4, "export": 1.2,
+    }
+    assert native_phase_seconds([], 20) == {"step_work": 20}

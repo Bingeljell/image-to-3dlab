@@ -269,7 +269,7 @@ const skinCtx = {
 
 function stepLink(asset, stepId) {
   if (stepId === 'picture' && canViewPictures(asset)) {
-    return ` · <button type="button" class="linkish" data-pictures>${viewingPictures ? 'Show model' : `View picture${asset.back ? 's' : ''}`}</button>`;
+    return ` · <button type="button" class="linkish" data-pictures>${viewingPictures ? 'Show model' : `View picture${asset.back || asset.sides ? 's' : ''}`}</button>`;
   }
   const file = stepFile(asset, stepId);
   const view = canViewStep(asset, stepId)

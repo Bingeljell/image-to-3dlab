@@ -73,6 +73,9 @@ Follow **[Keep a Changelog](https://keepachangelog.com)** in `CHANGELOG.md`.
 
 - Every user-facing change adds a line under `## [Unreleased]`, grouped by
   `Added` / `Changed` / `Fixed` / `Removed` / `Security`.
+- Outside contributors: don't edit `CHANGELOG.md`. Put the line in your pull request and we'll add it.
+- Maintainers: add that line, with the PR number and the contributor's name, right after merging. Every line carries its
+  PR number, so before a release we can check that no merged pull request is missing.
 - On release, rename `[Unreleased]` to the version + date and open a fresh `[Unreleased]`.
 - Versioning is **SemVer**. Provenance schema and manifest schema bumps are breaking.
 

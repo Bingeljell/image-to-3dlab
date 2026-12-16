@@ -8,13 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
-- **Walks no longer raise the arms on short, wide characters** (`scripts/arm_clearance.py`): a body that measured thicker than the gap its arms leave at rest (a caped frog, a robed mushroom) pushed every walk's arms out like wings, 60-105 degrees. The body outline is now trimmed to that rest-pose gap, so arms swing at about the angle the character was built with.
-- **Characters with big boots or long feet no longer hop when they walk** (`scripts/kimodo_retarget.py`): pointing toes-down at push-off, as the motion does, a long boot went through the floor and the whole body was lifted clear on every step (a gnome's hips bobbed 13% of his height). The foot now tips up at the ankle instead, never past the angle it was built with, and the body is lifted only for what is left: his walk bobs 4%, a jog 3%.
-- **The installer's tests no longer send install counts** (`tests/test_install_script.py`): where `curl` was found, a test run posted its pretend installs to the live anonymous counter. Tests now turn the counts off unless they use a counter of their own.
+- **Walks no longer raise the arms on short, wide characters** (`scripts/arm_clearance.py`): a body that measured thicker than the gap its arms leave at rest (a caped frog, a robed mushroom) pushed every walk's arms out like wings, 60-105 degrees. The body outline is now trimmed to that rest-pose gap, so arms swing at about the angle the character was built with. (#321)
+- **Characters with big boots or long feet no longer hop when they walk** (`scripts/kimodo_retarget.py`): pointing toes-down at push-off, as the motion does, a long boot went through the floor and the whole body was lifted clear on every step (a gnome's hips bobbed 13% of his height). The foot now tips up at the ankle instead, never past the angle it was built with, and the body is lifted only for what is left: his walk bobs 4%, a jog 3%. (#322)
+- **The installer's tests no longer send install counts** (`tests/test_install_script.py`): where `curl` was found, a test run posted its pretend installs to the live anonymous counter. Tests now turn the counts off unless they use a counter of their own. (#323)
 - **Preview renders of a rigged model no longer show Blender's helper sphere.** Blender's glTF importer adds a 1 m
   bone-shape sphere at the origin to every rigged model (collection `glTF_not_exported`, not in the file);
   `scripts/blender_render_asset.py` took it into its render scene, drew it and framed the figure with it (a 0.9 m
-  figure beside a 2 m sphere). It now imports without it, and keeps that collection out on an older Blender.
+  figure beside a 2 m sphere). It now imports without it, and keeps that collection out on an older Blender. (#315, thanks @Ahnyth)
 
 ## [0.7.0] - 2026-12-03
 

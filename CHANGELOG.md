@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Walks no longer raise the arms on short, wide characters** (`scripts/arm_clearance.py`): a body that measured thicker than the gap its arms leave at rest (a caped frog, a robed mushroom) pushed every walk's arms out like wings, 60-105 degrees. The body outline is now trimmed to that rest-pose gap, so arms swing at about the angle the character was built with.
 - **Characters with big boots or long feet no longer hop when they walk** (`scripts/kimodo_retarget.py`): pointing toes-down at push-off, as the motion does, a long boot went through the floor and the whole body was lifted clear on every step (a gnome's hips bobbed 13% of his height). The foot now tips up at the ankle instead, never past the angle it was built with, and the body is lifted only for what is left: his walk bobs 4%, a jog 3%.
 - **The installer's tests no longer send install counts** (`tests/test_install_script.py`): where `curl` was found, a test run posted its pretend installs to the live anonymous counter. Tests now turn the counts off unless they use a counter of their own.
+- **Preview renders of a rigged model no longer show Blender's helper sphere.** Blender's glTF importer adds a 1 m
+  bone-shape sphere at the origin to every rigged model (collection `glTF_not_exported`, not in the file);
+  `scripts/blender_render_asset.py` took it into its render scene, drew it and framed the figure with it (a 0.9 m
+  figure beside a 2 m sphere). It now imports without it, and keeps that collection out on an older Blender.
 
 ## [0.7.0] - 2026-12-03
 
@@ -62,10 +66,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `is`, which never matches a Blender node there, so nothing was baked and the re-unwrapped
   model came out all black. It compares with `==` now.
 - The installers' fallback when the locked PyTorch is not on PyTorch's CUDA index works again: dropping torch from the lock left its `--hash` lines behind, and the install stopped with `Unexpected '-'` (#276).
-- **Preview renders of a rigged model no longer show Blender's helper sphere.** Blender's glTF importer adds a 1 m
-  bone-shape sphere at the origin to every rigged model (collection `glTF_not_exported`, not in the file);
-  `scripts/blender_render_asset.py` took it into its render scene, drew it and framed the figure with it (a 0.9 m
-  figure beside a 2 m sphere). It now imports without it, and keeps that collection out on an older Blender.
 - **Add-ons on Windows: installing a new version over an old one works**, and an install leaves no temporary clone
   behind in `addons/`. Git keeps a clone's objects read-only on Windows, so replacing an installed add-on stopped with
   "Access is denied", and each planned or failed install kept its `.<id>-install-*` folder; every removal of a cloned

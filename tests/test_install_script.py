@@ -73,6 +73,8 @@ def run(tmp_path: Path, path: Path, *args: str, machine=("Darwin", "arm64"), env
            # The test machine has no card of any kind, whatever the host running the suite
            # has: I3D_KFD_NODES points the AMD check somewhere empty by default.
            "I3D_KFD_NODES": str(tmp_path / "no-kfd-nodes"), **(env or {})}
+    if "I3D_EVENT_URL" not in env:
+        env["I3D_NO_USAGE"] = "1"   # a test run is not an install: never post to the live counter
     # A new session has no controlling terminal, like a CI job or an agent.
     return subprocess.run([BASH, str(SCRIPT), *args], env=env, capture_output=True,
                           text=True, stdin=subprocess.DEVNULL, start_new_session=True,
@@ -754,6 +756,15 @@ def test_a_stop_that_is_not_about_the_machine_reports_other(tmp_path, upstream, 
     done = event_run(tmp_path, upstream, fake_bin)
     assert done.returncode != 0 and "Nobody to ask" in done.stderr
     assert [e["reason"] for e in _events(tmp_path) if e["event"] == "stopped"] == ["other"]
+
+
+def test_a_test_run_never_posts_to_the_live_counter(tmp_path, upstream, fake_bin):
+    """`run` without an event URL of its own sends nothing, even where curl is found."""
+    _with_tool(fake_bin, "curl", _log_body_script(tmp_path))
+    done = run(tmp_path, fake_bin, "--repo", str(upstream), "--dir", str(tmp_path / "lab"),
+               "--yes", "--no-start")
+    assert done.returncode == 0, done.stderr
+    assert _events(tmp_path) == []
 
 
 def test_the_environment_turns_the_install_events_off(tmp_path, upstream, fake_bin):

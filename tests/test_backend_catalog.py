@@ -273,7 +273,7 @@ def test_a_built_backend_missing_weights_is_offered_the_download():
 
 
 def test_a_backend_with_no_declared_probes_is_never_called_unbuilt():
-    assert all(b.build_present or b.build_probes for b in bc.CATALOG)
+    assert all(b.build_present or b.probes_for() for b in bc.CATALOG)
 
 
 # --- Which machines a backend runs on ---------------------------------------------------

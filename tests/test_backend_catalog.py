@@ -130,7 +130,7 @@ def test_onboarding_is_needed_only_when_nothing_is_ready(monkeypatch, tmp_path):
     absent = tmp_path / "nothing-here"
     monkeypatch.setattr(bc, "_dir_state", lambda path: (False, 0))
     monkeypatch.setattr(bc, "CATALOG", tuple(
-        dataclasses.replace(b, build_probes=(absent,)) for b in bc.CATALOG
+        dataclasses.replace(b, build_probes=(absent,), build_probes_by_host={}) for b in bc.CATALOG
     ))
     # Pinned to a supported host: on any other machine every backend reports
     # "unsupported", which is a different question from "not installed yet".

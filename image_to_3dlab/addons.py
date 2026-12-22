@@ -339,8 +339,24 @@ def _validate_input(value: Any, spec: Input) -> None:
             raise ValueError(f"input '{spec.id}' must be text")
 
 
-def _coerce_input(value: str, spec: Input, cwd: Path | None) -> Any:
-    """Turn one raw --input string into the type the manifest declares."""
+def _input_text(value: Any, spec: Input) -> str:
+    """One raw input as the text the command line would send.
+
+    Agents send real numbers and true/false. Reading them as text gives them the same checks:
+    `true` is then never the number 1, and 1.2 is never cut to 1.
+    """
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    raise ValueError(f"input '{spec.id}' must be text, a number, or true or false")
+
+
+def _coerce_input(value: Any, spec: Input, cwd: Path | None) -> Any:
+    """Turn one raw input (command-line text, or an agent's own value) into the type the manifest declares."""
+    value = _input_text(value, spec)
     if spec.type == "text":
         return value
     if spec.type == "number":
@@ -373,11 +389,11 @@ def _coerce_input(value: str, spec: Input, cwd: Path | None) -> Any:
 
 
 def parse_inputs(
-    raw: dict[str, str],
+    raw: dict[str, Any],
     tool: Tool,
     cwd: Path | str | None = None,
 ) -> dict[str, Any]:
-    """Parse raw --input key=value strings using the tool's declared input types."""
+    """Parse raw inputs (--input key=value text, or an agent's values) using the tool's declared types."""
     resolved_cwd = Path(cwd).resolve() if cwd is not None else None
     inputs: dict[str, Any] = {}
     for spec in tool.inputs:

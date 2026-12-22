@@ -47,6 +47,7 @@ def test_decimate_mesh_skips_when_already_small():
 
 
 def test_prepare_bake_inputs_roundtrip(tmp_path):
+    pytest.importorskip("xatlas")
     big = _sphere(subdivisions=3, radius=2.0)  # 1280 faces
     speck = trimesh.creation.box(extents=(0.05, 0.05, 0.05))
     speck.apply_translation([5.0, 0.0, 0.0])  # 12 faces
@@ -92,6 +93,7 @@ def test_cli_prep_only_and_missing_inputs(tmp_path, capsys):
         "--out", str(tmp_path / "out"),
     ]) == 2
 
+    pytest.importorskip("xatlas")
     high = tmp_path / "high.glb"
     ref = tmp_path / "ref.glb"
     _sphere(subdivisions=3).export(str(high))

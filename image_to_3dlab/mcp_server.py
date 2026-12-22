@@ -260,15 +260,21 @@ def made_from(asset: dict[str, Any]) -> dict[str, str]:
 
 
 def continue_steps(asset: dict[str, Any], want: str, up_to: str | None, front_back: bool) -> list[str]:
-    """The steps still to run for this asset, up to `up_to`.
+    """The steps still to run for this asset, up to `up_to`: only ones after the furthest it has reached.
+
+    A gap before that is not work to do. An uploaded, already rigged character has no picture or
+    3D model on record, and running those steps would build a different character.
 
     An animated character asked to go to "animated" again gets one more move: that is the
     only step that can sensibly run twice without making a new version of the model.
     """
     made = made_from(asset)
     full = plan_for("idea", want, front_back=front_back and not made.get("model"))
-    have = set(made) | ({"animated"} if asset.get("clips") else set()) | ({"split"} if asset.get("props") else set())
-    todo = [s for s in stop_after(full, up_to) if s not in have]
+    have = set(made) | ({"animated"} if asset.get("clips") else set())
+    if asset.get("props") and "split" in full:      # splitting a sheet is not a step on the way to one prop
+        have.add("split")
+    reached = max((STEP_IDS.index(s) for s in have), default=-1)
+    todo = [s for s in stop_after(full, up_to) if STEP_IDS.index(s) > reached]
     if not todo and up_to == "animated" and made.get("rigged"):
         return ["animated"]
     return todo

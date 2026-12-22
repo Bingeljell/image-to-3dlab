@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -202,7 +201,7 @@ def _ensure_mlx_runtime(mlx_home: Path = MLX_HOME) -> None:
     if venv_py.is_file():
         return
 
-    uv = shutil.which("uv")
+    uv = _host.find_uv()
     if not uv:
         raise RuntimeError("uv is required to create the Ultra detail Python 3.11 environment.")
     print(f"[setup] creating venv in {mlx_home / '.venv'}", flush=True)

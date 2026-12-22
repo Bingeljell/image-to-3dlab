@@ -32,6 +32,7 @@ def test_hunyuan_is_blocked_for_worldwide_game():
 @pytest.mark.parametrize("backend, identity", [
     ("trellis2", "microsoft/TRELLIS.2-4B"),
     ("pixal3d", "raven38/pixal3d-sv-q8_0-v1"),
+    ("ultra-detail", "wushuang98/Direct3D-V3-1.1"),
 ])
 def test_dinov3_engines_are_commercial_clear_and_keep_the_use_bans(backend, identity):
     """The DINOv3 License has no commercial limit, so a commercial manifest is not refused.
@@ -45,6 +46,11 @@ def test_dinov3_engines_are_commercial_clear_and_keep_the_use_bans(backend, iden
     for word in ("military", "nuclear", "espionage", "weapon", "sanctions"):
         assert word in terms
     assert "published research" in terms and "include the DINOv3 License" in terms
+
+
+def test_ultra_detail_profile_documents_refine_only_route():
+    terms = " ".join(LICENSES["ultra-detail"].conditions)
+    assert "VecShape" in terms and "Qwen-Image-2.1-Turbo" in terms
 
 
 def test_trellis_still_says_bria_must_not_load():

@@ -19,6 +19,7 @@ import { libraryRowSelection, libraryFamilyOpen } from './library-selection.js';
 import { modelChoices, activeChoice } from './model-switch.js';
 import { thumbFile, createThumbCache, createThumbQueue } from './model-thumbs.js';
 import { createThumbnailRenderer } from './model-thumb-renderer.js';
+import { printExportLines, runPrintExport, fetchUltraDetailStatus, startUltraDetail, pollUltraDetail, renderUltraDetailHint } from './ultra_detail.js';
 
 const $ = (id) => document.getElementById(id);
 const LOGO = './studio/mark.svg';
@@ -322,6 +323,9 @@ async function showModelInfo(file) {
   const actions = $('fileActions');
   $('fileCard').hidden = true;
   $('robloxResult').hidden = true;
+  $('printResult').hidden = true;
+  $('printOptions').hidden = true;
+  $('ultraDetailPanel').hidden = true;
   if (!file) return;
   const response = await fetch(`/api/model-info?file=${encodeURIComponent(file)}`).catch(() => null);
   const info = response?.ok ? await response.json() : null;
@@ -336,6 +340,21 @@ async function showModelInfo(file) {
   $('fileCard').hidden = false;
   actions.dataset.file = info.file;
   actions.dataset.path = info.path;
+  actions.dataset.image = current?.picture || '';
+  if (current?.picture) {
+    $('ultraDetailPanel').hidden = false;
+    fetchUltraDetailStatus().then((st) => {
+      if (infoFor !== file || !st) return;
+      $('ultraDetailHint').innerHTML = renderUltraDetailHint(st);
+      const ready = st.supported && (st.best_ready || st.fast_ready);
+      $('ultraDetailBtn').disabled = !ready;
+      const fastOpt = $('ultraDetailMode').querySelector('option[value="fast"]');
+      if (fastOpt) fastOpt.disabled = !st.fast_ready;
+      const bestOpt = $('ultraDetailMode').querySelector('option[value="best"]');
+      if (bestOpt) bestOpt.disabled = !st.best_ready;
+      if (!st.best_ready && st.fast_ready) $('ultraDetailMode').value = 'fast';
+    });
+  }
 }
 
 $('revealBtn').addEventListener('click', () => {
@@ -363,6 +382,78 @@ $('robloxBtn').addEventListener('click', async (event) => {
     fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ file: made.file }) });
   }
+});
+
+$('printBtn').addEventListener('click', () => {
+  $('printOptions').hidden = !$('printOptions').hidden;
+});
+
+$('printGoBtn').addEventListener('click', async () => {
+  const file = $('fileActions').dataset.file;
+  const format = $('printFormat').value;
+  const heightMm = $('printHeightMm').value;
+  const list = $('printResult');
+  const goBtn = $('printGoBtn');
+  goBtn.disabled = true;
+  goBtn.textContent = 'Saving…';
+  const { ok, payload } = await runPrintExport({ file, format, heightMm });
+  goBtn.disabled = false;
+  goBtn.textContent = 'Save';
+  if ($('fileActions').dataset.file !== file) return;
+  const lines = ok ? printExportLines(payload)
+    : [{ level: 'fail', text: payload?.error || 'Could not export for 3D printing.' }];
+  list.innerHTML = lines.map((line) => `<li class="${escape(line.level)}">${escape(line.text)}</li>`).join('');
+  list.hidden = false;
+  if (ok && canReveal(location.hostname)) {
+    fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file: payload.file }) });
+  }
+});
+
+let activeUltraDetailJob = null;
+$('ultraDetailBtn').addEventListener('click', async () => {
+  const file = $('fileActions').dataset.file;
+  const image = $('fileActions').dataset.image;
+  const mode = $('ultraDetailMode').value;
+  const statusEl = $('ultraDetailStatus');
+  const runBtn = $('ultraDetailBtn');
+  const cancelBtn = $('ultraDetailCancelBtn');
+  if (!image) {
+    statusEl.textContent = 'This model has no front picture on disk.';
+    statusEl.hidden = false;
+    return;
+  }
+  runBtn.disabled = true;
+  statusEl.textContent = 'Starting…';
+  statusEl.hidden = false;
+  const { ok, payload } = await startUltraDetail({ file, image, mode, cull: true });
+  if (!ok || !payload?.job_id) {
+    statusEl.textContent = payload?.error || 'Could not start Ultra detail.';
+    runBtn.disabled = false;
+    return;
+  }
+  activeUltraDetailJob = payload.job_id;
+  cancelBtn.hidden = false;
+  const final = await pollUltraDetail(payload.job_id, (st) => {
+    statusEl.textContent = `${st.phase} (${st.overall_pct}%)`;
+  });
+  activeUltraDetailJob = null;
+  cancelBtn.hidden = true;
+  runBtn.disabled = false;
+  if (final?.status === 'done') {
+    statusEl.textContent = `Done: saved ${final.output_file.split('/').pop()}`;
+    if (canReveal(location.hostname)) {
+      fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file: final.output_file }) });
+    }
+  } else if (final) {
+    statusEl.textContent = final.error || final.phase;
+  }
+});
+
+$('ultraDetailCancelBtn').addEventListener('click', async () => {
+  if (!activeUltraDetailJob) return;
+  await fetch(`/api/ultra-detail/${encodeURIComponent(activeUltraDetailJob)}/cancel`, { method: 'POST' }).catch(() => null);
 });
 
 $('copyPathBtn').addEventListener('click', async (event) => {

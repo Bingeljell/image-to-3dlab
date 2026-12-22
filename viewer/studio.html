@@ -71,8 +71,31 @@
           <button class="ghost small" id="revealBtn" data-tip="Open the folder this file is in, with the file selected." hidden>Show in folder</button>
           <button class="ghost small" id="copyPathBtn" data-tip="Copy the file's full path on this computer.">Copy path</button>
           <button class="ghost small" id="robloxBtn" data-tip="Makes a copy Roblox Studio can import: right size, right pictures. Warns if it's too detailed for Roblox.">Export for Roblox</button>
+          <button class="ghost small" id="printBtn" data-tip="Saves a watertight copy scaled in millimetres for 3D printing (.3MF or .STL).">Export for 3D print</button>
+        </div>
+        <div class="file-actions" id="printOptions" hidden>
+          <select id="printFormat" aria-label="3D print format">
+            <option value="3mf" selected>.3MF</option>
+            <option value="stl">.STL</option>
+          </select>
+          <input id="printHeightMm" type="number" min="5" max="1000" step="1" value="150" aria-label="Height in millimetres">
+          <button class="ghost small" id="printGoBtn">Save</button>
         </div>
         <ul class="roblox-result" id="robloxResult" aria-live="polite" hidden></ul>
+        <ul class="roblox-result" id="printResult" aria-live="polite" hidden></ul>
+        <div class="ultra-detail-panel" id="ultraDetailPanel" hidden>
+          <h4>Ultra detail</h4>
+          <p class="hint" id="ultraDetailHint"></p>
+          <div class="file-actions">
+            <select id="ultraDetailMode" aria-label="Ultra detail mode">
+              <option value="best" selected>Best (sharpest front &amp; back)</option>
+              <option value="fast">Fast (quick preview)</option>
+            </select>
+            <button class="ghost small" id="ultraDetailBtn">Run Ultra detail</button>
+            <button class="ghost small" id="ultraDetailCancelBtn" hidden>Cancel</button>
+          </div>
+          <p class="hint" id="ultraDetailStatus" aria-live="polite" hidden></p>
+        </div>
       </section>
       <a class="primary export" id="download" data-tip="Download this model as a GLB for Godot, Unity, Unreal, Blender or three.js." hidden download>Download GLB</a></div>
   </aside>

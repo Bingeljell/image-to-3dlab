@@ -118,6 +118,8 @@ The asset's surface, as opposed to its shape.
 | `retopo_repaint.py` | Finish a generated asset: retopologise, repaint, bake detail, compress. |
 | `finish_props.py` | Finish every prop from a prop sheet: LODs re-baked from the original, then compressed. |
 | `export_roblox.py` | Make a copy of a GLB that Roblox Studio imports at the right size, with its pictures loose. |
+| `export_3dprint.py` | Export a mesh cleaned and scaled for 3D printing as indexed .3MF or binary .STL. |
+| `bake_highdetail.py` | Bake a raw high-detail sculpt and starter mesh textures onto a game-ready GLB. |
 | `living_organic_material.py` | Apply a reproducible living-organic material recipe to an existing GLB. |
 | `project_labels.py` | Project a 2D image onto a generated mesh as per-vertex colours. |
 | `project_markings.py` | Paint the source image's markings back onto a generated mesh's texture. |

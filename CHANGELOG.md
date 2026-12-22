@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Ultra detail in Setup & Status and provenance** (`image_to_3dlab/provenance.py`, `scripts/bootstrap_ultra_detail.py`, `viewer/backend_catalog.py`, `viewer/download_api.py`): adds the `ultra-detail` licence profile (MIT refine-only route + DINOv3 License) and Setup & Status cards for **Ultra detail** (Best 1024 + image encoder, ~5.9 GB) and **Ultra detail — Fast** (optional 512 weights, ~2.8 GB), storing weights under `ASSETFURNACE_MODELS/ultra-detail/` (or `vendor/ultra-detail/models/`) with opt-in download and clean uninstall.
 - **A contributing guide and a short pull request form** (`CONTRIBUTING.md`): what we merge, what works better as an add-on, and how to get help. (#324)
 - **Studio: a model built from four pictures shows all four** (front, right, back, left) under "View pictures";
   it showed only front and back. The sides are the pictures the build was made from (its record's `right_input` and

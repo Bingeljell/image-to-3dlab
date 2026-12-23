@@ -71,6 +71,9 @@ COMMANDS: dict[str, list[str]] = {
     "upscaler": [sys.executable, str(REPO / "scripts" / "bootstrap_upscaler.py"), "--yes"],
     "autorig": [sys.executable, str(REPO / "scripts" / "bootstrap_autorig.py"), "--yes"],
     "front-back": [sys.executable, str(REPO / "scripts" / "bootstrap_front_back.py"), "--yes"],
+    "ultra-detail": [sys.executable, str(REPO / "scripts" / "bootstrap_ultra_detail.py"), "--yes"],
+    "ultra-detail-fast": [sys.executable, str(REPO / "scripts" / "bootstrap_ultra_detail.py"),
+                          "--mode", "fast", "--yes"],
     # NVIDIA-only: Tencent's own Hunyuan3D-2.1, built for CUDA. The catalogue marks it
     # unsupported everywhere else, so start() refuses before this runs on a Mac.
     "hunyuan-cuda": [sys.executable, str(REPO / "scripts" / "bootstrap_hunyuan_cuda.py"),

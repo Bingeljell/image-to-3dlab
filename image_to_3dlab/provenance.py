@@ -193,6 +193,24 @@ LICENSES = {
         ),
         models=("raven38/pixal3d-sv-q8_0-v1",),
     ),
+    # Refine-only route: never loads VecShape (territory limits) or Qwen-Image-2.1-Turbo.
+    "ultra-detail": LicenseProfile(
+        classification="commercial-clear",
+        folder="commercial",
+        license_name="MIT (Direct3D-V3 1.1) + DINOv3 License",
+        license_url="https://huggingface.co/wushuang98/Direct3D-V3-1.1",
+        conditions=(
+            "Direct3D-V3 1.1 code and refine weights are MIT licensed.",
+            "Uses the refine-only route; VecShape and Qwen-Image-2.1-Turbo are never loaded.",
+            "The DINOv3 ViT-H/16+ image encoder is governed by the separate DINOv3 License.",
+            *DINOV3_TERMS,
+        ),
+        models=(
+            "wushuang98/Direct3D-V3-1.1",
+            "dgrauet/direct3d-v3-1.1-mlx",
+            "facebook/dinov3-vith16plus-pretrain-lvd1689m",
+        ),
+    ),
     "qwen-image-2.1": LicenseProfile(
         # Qwen confirmed the outputs are the user's, and the model runs on their own machine;
         # the one condition left is the credit, so it sits with the other conditional models.

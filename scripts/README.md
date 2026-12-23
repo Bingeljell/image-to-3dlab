@@ -40,6 +40,7 @@ game-ready LODs), start with [the prop sheet guide](../docs/prop-sheets.md).
 | `patch_sf3d_mps_queue.py` | Let Stable Fast 3D's Metal texture baker run under current PyTorch on a Mac. |
 | `bootstrap_sf3d_rocm.py` | Install Stable Fast 3D for Linux with an AMD card: its own venv, built with HIP. |
 | `bootstrap_front_back.py` | Install Front + back: what builds a model from a front and a back picture. |
+| `bootstrap_ultra_detail.py` | Install Ultra detail (Direct3D-V3 1.1, refine-only) weights and Apple Silicon MLX runtime. |
 | `bootstrap_pixal3d.py` | Install Pixal3D (raven38/pixal3d.cpp): a `trellis-cli` build plus its Q8_0 weights. |
 | `bootstrap_blender.py` | Install Blender 4.2 LTS for Finish on Linux, from blender.org. |
 | `bootstrap_gltfpack.py` | Install gltfpack for split props, from meshoptimizer's GitHub release. |

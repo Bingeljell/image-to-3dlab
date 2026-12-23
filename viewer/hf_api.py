@@ -16,6 +16,7 @@ from typing import Any
 # The gated models this lab fetches, and what needs each one.
 GATED = (
     ("facebook/dinov3-vitl16-pretrain-lvd1689m", "TRELLIS.2 (its image encoder)"),
+    ("facebook/dinov3-vith16plus-pretrain-lvd1689m", "Ultra detail (its image encoder)"),
     ("stabilityai/stable-fast-3d", "Stable Fast 3D"),
 )
 

@@ -995,6 +995,65 @@ CATALOG: tuple[Backend, ...] = (
                       pattern="*_mv.gguf"),
         ),
     ),
+    Backend(
+        id="ultra-detail",
+        label="Ultra detail",
+        kind="tool",
+        best_for=("Refines an existing model into a sharp high-resolution sculpt (Best mode, "
+                  "~4-8 min on Apple Silicon), ready to bake to game-ready or export for 3D printing."),
+        tradeoff=("Apple Silicon (MLX) only for now. Requires Meta DINOv3 access on Hugging Face "
+                  "(one-time approval). Uses the MIT refine route only."),
+        license_name="MIT (Direct3D-V3 1.1) + DINOv3 License",
+        license_url="https://huggingface.co/wushuang98/Direct3D-V3-1.1",
+        install="scripts/bootstrap_ultra_detail.py",
+        runs_on=(APPLE,),
+        amd_blocked_reason=(
+            "This route uses Apple Silicon MLX for now. Windows and Linux support is coming separately."
+        ),
+        setup_minutes=10,
+        build_probes=(venv_python(REPO / "vendor" / "direct3d-v3-mlx"),),
+        caveat=(
+            "Its DINOv3 ViT-H/16+ image encoder is gated: request access to "
+            "facebook/dinov3-vith16plus-pretrain-lvd1689m on Hugging Face and sign in "
+            "below before downloading."
+        ),
+        gated_repo="facebook/dinov3-vith16plus-pretrain-lvd1689m",
+        weights=(
+            WeightSet("Ultra detail — Best (1024)", "dgrauet/direct3d-v3-1.1-mlx",
+                      int(2.8 * GB),
+                      _models_home.vendor_models("ultra-detail") / "mlx-1024",
+                      note="MIT refine weights for Best mode (sharpest carving front and back)."),
+            WeightSet("DINOv3 ViT-H/16+ image encoder (FP32)",
+                      "facebook/dinov3-vith16plus-pretrain-lvd1689m",
+                      int(3.1 * GB),
+                      _models_home.vendor_models("ultra-detail") / "dinov3-vith16plus",
+                      note="Shared by both Best and Fast modes. Separate Meta DINOv3 License."),
+        ),
+    ),
+    Backend(
+        id="ultra-detail-fast",
+        label="Ultra detail — Fast",
+        kind="tool",
+        best_for=("Adds the quicker Fast mode (~1 min on Apple Silicon) for previews before "
+                  "running Best."),
+        tradeoff=("Optional add-on to Ultra detail (install Ultra detail first). "
+                  "May smooth finer details on the back."),
+        license_name="MIT (Direct3D-V3 1.1)",
+        license_url="https://huggingface.co/dgrauet/direct3d-v3-1.1-mlx",
+        install="scripts/bootstrap_ultra_detail.py --mode fast",
+        runs_on=(APPLE,),
+        amd_blocked_reason=(
+            "This route uses Apple Silicon MLX for now. Windows and Linux support is coming separately."
+        ),
+        setup_minutes=5,
+        build_probes=(venv_python(REPO / "vendor" / "direct3d-v3-mlx"),),
+        weights=(
+            WeightSet("Ultra detail — Fast (512)", "dgrauet/direct3d-v3-1.1-mlx",
+                      int(2.8 * GB),
+                      _models_home.vendor_models("ultra-detail") / "mlx-512",
+                      note="MIT refine weights for Fast mode only. Shares the encoder with Ultra detail."),
+        ),
+    ),
 )
 
 BY_ID = {backend.id: backend for backend in CATALOG}

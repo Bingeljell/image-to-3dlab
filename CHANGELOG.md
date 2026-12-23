@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Ultra detail in Setup & Status and provenance** (`image_to_3dlab/provenance.py`, `scripts/bootstrap_ultra_detail.py`, `viewer/backend_catalog.py`, `viewer/download_api.py`): adds the `ultra-detail` licence profile (MIT refine-only route + DINOv3 License) and Setup & Status cards for **Ultra detail** (Best 1024 + image encoder, ~5.9 GB) and **Ultra detail — Fast** (optional 512 weights, ~2.8 GB), storing weights under `ASSETFURNACE_MODELS/ultra-detail/` (or `vendor/ultra-detail/models/`) with opt-in download and clean uninstall.
+- **3D print export helper and CLI** (`image_to_3dlab/print_export.py`, `scripts/export_3dprint.py`): drops tiny floating specks, turns closed parts outward, rotates Y-up models to Z-up, scales to a chosen height in millimetres on Z = 0, writes indexed `.3MF` (default, standard library only) or binary `.STL`, and reports open and non-manifold edge counts.
+- **High-detail bake helper and CLI** (`image_to_3dlab/highdetail_bake.py`, `scripts/bake_highdetail.py`): aligns a raw high-detail sculpt to a starter mesh, decimates (using `pyfqmr` when available, else `fast_simplification`), unwraps UVs with `xatlas`, and bakes colour, roughness/metal, and tangent normal maps via headless Blender, with optional Pixel Match finishing.
 - **A contributing guide and a short pull request form** (`CONTRIBUTING.md`): what we merge, what works better as an add-on, and how to get help. (#324)
 - **Studio: a model built from four pictures shows all four** (front, right, back, left) under "View pictures";
   it showed only front and back. The sides are the pictures the build was made from (its record's `right_input` and

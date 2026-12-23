@@ -38,9 +38,12 @@ from image_to_3dlab import ultradetail_mlx as ud
 PRINT_FORMATS = ("3mf", "stl")
 MIN_HEIGHT_MM = 5.0
 MAX_HEIGHT_MM = 1000.0
+MIN_BAKE_FACES = 1_000
+MAX_BAKE_FACES = 500_000
 JOB_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 STEP_RE = re.compile(r"\[step\]\s*(\d+)/(\d+)")
 TERMINAL = {"done", "error", "cancelled"}
+GENERIC_ERRORS = {"Ultra detail run failed.", "Blender bake failed.", "Pixel Match failed."}
 
 
 def status_payload() -> dict[str, Any]:
@@ -119,6 +122,22 @@ def parse_progress_line(line: str) -> tuple[str, int] | None:
         return ("Building mesh", 94)
     if "[done]" in text:
         return ("Finishing", 99)
+    if text.startswith("[matte]"):
+        return ("Preparing image", 5)
+    if text.startswith("[paint]"):
+        return ("Painting vertex colours", 55)
+    if text.startswith("prep  :"):
+        return ("Preparing low-poly mesh", 35)
+    if text.startswith("baked :"):
+        return ("Baked textures & normals", 80)
+    if text.startswith("final :"):
+        return ("Finishing", 99)
+    if "Align" in text or "xatlas" in text:
+        return ("Preparing low-poly mesh", 20)
+    if "Baking" in text or "Fra:1" in text or "Cycles" in text:
+        return ("Baking textures & normals", 55)
+    if "pixelmatch" in text.lower() or "photo_paint" in text.lower():
+        return ("Matching front & back photos", 85)
     return None
 
 
@@ -203,6 +222,79 @@ class UltraDetailJobManager:
         thread.start()
         return job
 
+    def start_bake(
+        self,
+        *,
+        file: str,
+        ref: str,
+        target_faces: int = 40_000,
+        pixel_match: bool = True,
+    ) -> UltraDetailJob:
+        if self.active() is not None:
+            raise RuntimeError("An Ultra detail run is already in progress.")
+        faces = int(target_faces)
+        if not (MIN_BAKE_FACES <= faces <= MAX_BAKE_FACES):
+            raise ValueError(f"target_faces must be between {MIN_BAKE_FACES:,} and {MAX_BAKE_FACES:,}")
+        bake_script = REPO / "scripts" / "bake_highdetail.py"
+        if not bake_script.is_file():
+            raise FileNotFoundError(
+                "High-detail bake helper (scripts/bake_highdetail.py) is not available on this branch yet."
+            )
+        high_path = model_info_api.resolve(self.output_root, file)
+        ref_path = model_info_api.resolve(self.output_root, ref)
+        out_dir = high_path.with_name(f"{high_path.stem}_baked")
+        cmd = [
+            sys.executable, str(bake_script),
+            "--high", str(high_path),
+            "--ref", str(ref_path),
+            "--out", str(out_dir),
+            "--target-faces", str(faces),
+        ]
+        views_dir = ref_path.with_suffix(".svviews")
+        use_views = bool(pixel_match) and views_dir.is_dir()
+        if use_views:
+            cmd.extend(["--views", str(views_dir)])
+        out_path = out_dir / ("baked_pixelmatch.glb" if use_views else "baked.glb")
+
+        job_id = uuid.uuid4().hex
+        rel_out = out_path.relative_to(self.output_root.resolve()).as_posix()
+        job = UltraDetailJob(job_id, "bake", file, rel_out, cmd)
+        with self.lock:
+            self.jobs[job_id] = job
+        thread = threading.Thread(target=self._run, args=(job,), daemon=True)
+        thread.start()
+        return job
+
+    def start_vertex_paint(
+        self,
+        *,
+        file: str,
+        ref: str,
+    ) -> UltraDetailJob:
+        if self.active() is not None:
+            raise RuntimeError("An Ultra detail run is already in progress.")
+        high_path = model_info_api.resolve(self.output_root, file)
+        ref_path = model_info_api.resolve(self.output_root, ref)
+        out_path = high_path.with_name(f"{high_path.stem}_painted.glb")
+        script = REPO / "scripts" / "paint_vertex_colors.py"
+        cmd = [
+            sys.executable, str(script),
+            "--high", str(high_path),
+            "--ref", str(ref_path),
+            "--out", str(out_path),
+        ]
+        views_dir = ref_path.with_suffix(".svviews")
+        if views_dir.is_dir():
+            cmd.extend(["--views", str(views_dir)])
+        job_id = uuid.uuid4().hex
+        rel_out = out_path.relative_to(self.output_root.resolve()).as_posix()
+        job = UltraDetailJob(job_id, "vertex_paint", file, rel_out, cmd)
+        with self.lock:
+            self.jobs[job_id] = job
+        thread = threading.Thread(target=self._run, args=(job,), daemon=True)
+        thread.start()
+        return job
+
     def _run(self, job: UltraDetailJob) -> None:
         with job.lock:
             if job.cancelled:
@@ -248,7 +340,8 @@ class UltraDetailJobManager:
             else:
                 job.status = "error"
                 job.phase = "Failed"
-                job.error = job.log[-1] if job.log else f"exit code {rc}"
+                useful = [line for line in job.log if line.strip() not in GENERIC_ERRORS]
+                job.error = useful[-1] if useful else (job.log[-1] if job.log else f"exit code {rc}")
 
     def status(self, job_id: str) -> dict[str, Any]:
         if not JOB_ID_RE.fullmatch(job_id):

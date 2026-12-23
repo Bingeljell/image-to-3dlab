@@ -3242,6 +3242,12 @@ class Handler(SimpleHTTPRequestHandler):
         if parts == ["api", "ultra-detail", "start"]:
             self._ultra_detail_start()
             return
+        if parts == ["api", "ultra-detail", "bake"]:
+            self._ultra_detail_bake()
+            return
+        if parts == ["api", "ultra-detail", "vertex-paint"]:
+            self._ultra_detail_vertex_paint()
+            return
         if len(parts) == 4 and parts[:2] == ["api", "ultra-detail"] and parts[3] == "cancel":
             self._ultra_detail_cancel(parts[2])
             return
@@ -4745,6 +4751,45 @@ class Handler(SimpleHTTPRequestHandler):
                 image=str(body.get("image", "")),
                 mode=str(body.get("mode") or "best"),
                 cull=bool(body.get("cull", True)),
+            )
+        except (ValueError, TypeError) as exc:
+            self._send_json(422, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            self._send_json(409, {"error": str(exc)})
+            return
+        self._send_json(202, job.payload())
+
+    def _ultra_detail_bake(self) -> None:
+        body = self._read_json_body()
+        if body is None:
+            return
+        try:
+            job = ULTRA_DETAIL_JOBS.start_bake(
+                file=str(body.get("file", "")),
+                ref=str(body.get("ref", "")),
+                target_faces=int(body.get("target_faces") if body.get("target_faces") not in (None, "") else 40_000),
+                pixel_match=bool(body.get("pixel_match", True)),
+            )
+        except (ValueError, TypeError) as exc:
+            self._send_json(422, {"error": str(exc)})
+            return
+        except FileNotFoundError as exc:
+            self._send_json(503, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            self._send_json(409, {"error": str(exc)})
+            return
+        self._send_json(202, job.payload())
+
+    def _ultra_detail_vertex_paint(self) -> None:
+        body = self._read_json_body()
+        if body is None:
+            return
+        try:
+            job = ULTRA_DETAIL_JOBS.start_vertex_paint(
+                file=str(body.get("file", "")),
+                ref=str(body.get("ref", "")),
             )
         except (ValueError, TypeError) as exc:
             self._send_json(422, {"error": str(exc)})

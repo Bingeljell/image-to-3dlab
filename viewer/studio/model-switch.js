@@ -7,6 +7,12 @@
 
 const MODELS = [
   { step: 'model', label: '3D model' },
+  { step: 'ultradetail_fast', label: 'Ultra Fast' },
+  { step: 'ultradetail_fast_painted', label: 'Ultra Fast Painted' },
+  { step: 'ultradetail_fast_baked', label: 'Ultra Fast Baked' },
+  { step: 'ultradetail_best', label: 'Ultra Best' },
+  { step: 'ultradetail_best_painted', label: 'Ultra Best Painted' },
+  { step: 'ultradetail_best_baked', label: 'Ultra Best Baked' },
   { step: 'finished', label: 'Finished' },
   { step: 'rigged', label: 'Rigged' },
 ];
@@ -14,7 +20,17 @@ const MODELS = [
 /** The models this asset has, in the order they were made. Empty for a picture or a prop set. */
 export function modelChoices(asset) {
   if (!asset || asset.kind === 'prop set') return [];
-  const files = { model: asset.model, finished: asset.finished, rigged: asset.rigged };
+  const files = {
+    model: asset.model,
+    ultradetail_fast: asset.ultradetail_fast,
+    ultradetail_fast_painted: asset.ultradetail_fast_painted,
+    ultradetail_fast_baked: asset.ultradetail_fast_baked,
+    ultradetail_best: asset.ultradetail_best,
+    ultradetail_best_painted: asset.ultradetail_best_painted,
+    ultradetail_best_baked: asset.ultradetail_best_baked,
+    finished: asset.finished,
+    rigged: asset.rigged,
+  };
   return MODELS
     .map(({ step, label }) => ({ step, label, file: files[step] }))
     .filter((choice) => Boolean(choice.file));

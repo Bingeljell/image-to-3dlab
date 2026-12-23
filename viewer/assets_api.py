@@ -382,6 +382,22 @@ def _prop_sets(output: Path) -> list[dict[str, Any]]:
     return found
 
 
+def _ultra_detail_painted(model_file: Path, mode: str, rel) -> str | None:
+    """Return the vertex-painted Ultra detail GLB for ``mode`` (`fast` or `best`)."""
+    candidate = model_file.with_name(f"{model_file.stem}_ultradetail_{mode}_painted.glb")
+    return rel(candidate) if candidate.is_file() else None
+
+
+def _ultra_detail_baked(model_file: Path, mode: str, rel) -> str | None:
+    """Return the baked Ultra detail GLB for ``mode`` (`fast` or `best`)."""
+    baked_dir = model_file.with_name(f"{model_file.stem}_ultradetail_{mode}_baked")
+    for name in ("baked_pixelmatch.glb", "baked.glb"):
+        candidate = baked_dir / name
+        if candidate.is_file():
+            return rel(candidate)
+    return None
+
+
 def list_assets(output: Path, with_runs: bool = False) -> list[dict[str, Any]]:
     """Every asset on disk, the one touched most recently first. `with_runs` adds the run folders
     that belong to this version alone (what deleting it would remove); the Library list never needs them."""
@@ -555,6 +571,14 @@ def list_assets(output: Path, with_runs: bool = False) -> list[dict[str, Any]]:
                 model["file"] if model else None, output)) else None,
             "model": rel(model["file"]) if model else None,
             "made_with": model.get("made_with") if model else None,
+            "ultradetail_fast": rel(ud_fast) if model and (ud_fast := model["file"].with_name(
+                f"{model['file'].stem}_ultradetail_fast.glb")).is_file() else None,
+            "ultradetail_fast_painted": _ultra_detail_painted(model["file"], "fast", rel) if model else None,
+            "ultradetail_fast_baked": _ultra_detail_baked(model["file"], "fast", rel) if model else None,
+            "ultradetail_best": rel(ud_best) if model and (ud_best := model["file"].with_name(
+                f"{model['file'].stem}_ultradetail_best.glb")).is_file() else None,
+            "ultradetail_best_painted": _ultra_detail_painted(model["file"], "best", rel) if model else None,
+            "ultradetail_best_baked": _ultra_detail_baked(model["file"], "best", rel) if model else None,
             "finished": rel(fin["file"]) if fin else None,
             "pixel_match": fin["pixel_match"] if fin else None,
             "rigged": rel(rig["file"]) if rig else None,

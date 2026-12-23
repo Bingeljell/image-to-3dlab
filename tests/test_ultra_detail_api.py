@@ -43,3 +43,88 @@ def test_job_manager_validates_and_cancels_unknown(tmp_path):
         mgr.status("not-a-valid-id")
     with pytest.raises(KeyError, match="unknown job id"):
         mgr.cancel("0" * 32)
+
+
+def test_prepare_cutout_reuses_matted_or_svviews_and_falls_back(tmp_path, monkeypatch):
+    import sys
+    from pathlib import Path
+
+    from PIL import Image
+
+    scripts_dir = str(Path(__file__).resolve().parents[1] / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import ultra_detail_generate as udg
+
+    mesh = tmp_path / "hero.glb"
+    mesh.write_bytes(b"glb")
+    tmp_dir = tmp_path / "work"
+    tmp_dir.mkdir()
+
+    # Already-matted RGBA stays untouched.
+    rgba = tmp_path / "rgba.png"
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    img.putpixel((8, 8), (255, 0, 0, 255))
+    img.save(rgba)
+    assert udg._prepare_cutout(mesh, rgba, tmp_dir) == rgba
+
+    # RGB front picture reuses sibling .svviews/view_000.png when matted.
+    rgb = tmp_path / "rgb.png"
+    Image.new("RGB", (16, 16), (200, 200, 200)).save(rgb)
+    sv_dir = tmp_path / "hero.svviews"
+    sv_dir.mkdir()
+    sv = sv_dir / "view_000.png"
+    img.save(sv)
+    assert udg._prepare_cutout(mesh, rgb, tmp_dir) == sv
+
+    # RGB without .svviews falls back to matte.cut_out.
+    sv.unlink()
+    called = []
+
+    def fake_cut_out(pil_img, session=None, *, allow_download=False):
+        called.append(allow_download)
+        return img, "fake-matte"
+
+    monkeypatch.setattr(udg._matte, "cut_out", fake_cut_out)
+    out = udg._prepare_cutout(mesh, rgb, tmp_dir)
+    assert called == [False]
+    assert out.is_file() and Image.open(out).mode == "RGBA"
+
+
+def test_job_error_prefers_cause_over_generic_footer(tmp_path):
+    import sys
+
+    mgr = uda.UltraDetailJobManager(tmp_path)
+    job = uda.UltraDetailJob(
+        "a" * 32,
+        "fast",
+        "model.glb",
+        "out.glb",
+        [sys.executable, "-c", "print('ValueError: bad image'); print('Ultra detail run failed.'); raise SystemExit(1)"],
+    )
+    mgr._run(job)
+    data = job.payload()
+    assert data["status"] == "error"
+    assert data["error"] == "ValueError: bad image"
+
+
+def test_start_bake_validates_target_faces_and_missing_helper(tmp_path, monkeypatch):
+    mgr = uda.UltraDetailJobManager(tmp_path)
+    sculpt = tmp_path / "hero_ultradetail_fast.glb"
+    ref = tmp_path / "hero.glb"
+    sculpt.write_bytes(b"glb")
+    ref.write_bytes(b"glb")
+
+    with pytest.raises(ValueError, match="target_faces"):
+        mgr.start_bake(file="hero_ultradetail_fast.glb", ref="hero.glb", target_faces=100)
+
+    monkeypatch.setattr(uda, "REPO", tmp_path)
+    with pytest.raises(FileNotFoundError, match="bake_highdetail.py"):
+        mgr.start_bake(file="hero_ultradetail_fast.glb", ref="hero.glb", target_faces=40_000)
+
+
+def test_parse_bake_progress_lines():
+    assert uda.parse_progress_line("[matte] reusing existing cutout view_000.png") == ("Preparing image", 5)
+    assert uda.parse_progress_line("prep  : 1,000,000 -> 40,000 tris") == ("Preparing low-poly mesh", 35)
+    assert uda.parse_progress_line("baked : out/baked.glb") == ("Baked textures & normals", 80)
+    assert uda.parse_progress_line("final : out/baked_pixelmatch.glb") == ("Finishing", 99)

@@ -43,6 +43,7 @@ $1 to reserve, locked for 6 months. The app stays free and open source.</p>
 
 ## News
 
+- **2026-12-23 · 0.8.0** Ultra detail (up to ~8M triangles locally on Apple Silicon MLX and NVIDIA CUDA), **Export for 3D print** (`.3MF` / `.STL`), **Bake & Paint** to game-ready `40k` GLBs with `2K` normals + Pixel Match, and full-res vertex painting.
 - **2026-12-03 · 0.7.0** Build from four pictures, models that carry the pictures they were made from, and a steadier studio: one big job at a time, and Cancel really stops.
 - **2026-11-18 · 0.6.0** Add-ons: install tools other people built, from the studio, the command line or your agent. Make your own and submit it.
 - **2026-11-17 · 0.5.11** Export for Roblox: one click to a Roblox Studio-ready model. Plus Unity bone names on the Rig step.

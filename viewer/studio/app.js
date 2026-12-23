@@ -19,6 +19,7 @@ import { libraryRowSelection, libraryFamilyOpen } from './library-selection.js';
 import { modelChoices, activeChoice } from './model-switch.js';
 import { thumbFile, createThumbCache, createThumbQueue } from './model-thumbs.js';
 import { createThumbnailRenderer } from './model-thumb-renderer.js';
+import { printExportLines, runPrintExport, fetchUltraDetailStatus, startUltraDetail, startUltraBake, startUltraVertexPaint, pollUltraDetail, renderUltraDetailHint, renderUltraDetailBadge } from './ultra_detail.js';
 
 const $ = (id) => document.getElementById(id);
 const LOGO = './studio/mark.svg';
@@ -291,19 +292,23 @@ function renderModelSwitch(asset) {
 }
 
 /** Show one step's own model. The file the asset opens on goes through show(), so a rigged
- *  character keeps its moves and the camera returns home. */
+ *  character keeps its moves. Switching pills on the same asset keeps the camera orbit. */
 function showStep(asset, stepId) {
+  const keepCamera = asset === current && !viewingPictures && !viewingMaking;
   const file = stepFile(asset, stepId);
-  if (!file || file === displayModel(asset) || viewingStep === stepId) { show(asset); return; }
+  if (!file || file === displayModel(asset) || viewingStep === stepId) { show(asset, { keepCamera }); return; }
   viewingStep = stepId;
   viewingPictures = false;
   viewer.setFacing(null);
   viewer.setClips([]);
-  viewer.load(url(file), { label: `${asset.name} · ${STEPS.find((step) => step.id === stepId)?.label ?? stepId}` });
+  const label = STEPS.find((step) => step.id === stepId)?.label
+    ?? modelChoices(asset).find((choice) => choice.step === stepId)?.label
+    ?? stepId;
+  viewer.load(url(file), { label: `${asset.name} · ${label}`, keepCamera });
   renderSteps(asset);
   setDownload(file);
   // the subtitle follows the file on screen, not the asset's furthest stage
-  $('vMeta').textContent = STEPS.find((step) => step.id === stepId)?.label ?? statusText(asset);
+  $('vMeta').textContent = label;
 }
 
 function setDownload(file) {
@@ -322,6 +327,9 @@ async function showModelInfo(file) {
   const actions = $('fileActions');
   $('fileCard').hidden = true;
   $('robloxResult').hidden = true;
+  $('printResult').hidden = true;
+  $('printOptions').hidden = true;
+  $('ultraDetailPanel').hidden = true;
   if (!file) return;
   const response = await fetch(`/api/model-info?file=${encodeURIComponent(file)}`).catch(() => null);
   const info = response?.ok ? await response.json() : null;
@@ -336,6 +344,26 @@ async function showModelInfo(file) {
   $('fileCard').hidden = false;
   actions.dataset.file = info.file;
   actions.dataset.path = info.path;
+  actions.dataset.image = current?.picture || '';
+  actions.dataset.sourceModel = current?.model || '';
+  const hasUltra = Boolean(current?.ultradetail_best || current?.ultradetail_fast);
+  $('ultraBakeRow').hidden = !hasUltra;
+  if (current?.picture) {
+    $('ultraDetailPanel').hidden = false;
+    if (activeUltraDetailJob) $('ultraDetailPanel').open = true;
+    fetchUltraDetailStatus().then((st) => {
+      if (infoFor !== file || !st) return;
+      $('ultraDetailHint').innerHTML = renderUltraDetailHint(st);
+      $('ultraDetailBadge').textContent = renderUltraDetailBadge(st);
+      const ready = st.supported && (st.best_ready || st.fast_ready);
+      $('ultraDetailBtn').disabled = !ready;
+      const fastOpt = $('ultraDetailMode').querySelector('option[value="fast"]');
+      if (fastOpt) fastOpt.disabled = !st.fast_ready;
+      const bestOpt = $('ultraDetailMode').querySelector('option[value="best"]');
+      if (bestOpt) bestOpt.disabled = !st.best_ready;
+      if (!st.best_ready && st.fast_ready) $('ultraDetailMode').value = 'fast';
+    });
+  }
 }
 
 $('revealBtn').addEventListener('click', () => {
@@ -363,6 +391,205 @@ $('robloxBtn').addEventListener('click', async (event) => {
     fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ file: made.file }) });
   }
+});
+
+$('printBtn').addEventListener('click', () => {
+  $('printOptions').hidden = !$('printOptions').hidden;
+});
+
+$('printGoBtn').addEventListener('click', async () => {
+  const file = $('fileActions').dataset.file;
+  const format = $('printFormat').value;
+  const heightMm = $('printHeightMm').value;
+  const list = $('printResult');
+  const goBtn = $('printGoBtn');
+  goBtn.disabled = true;
+  goBtn.textContent = 'Saving…';
+  const { ok, payload } = await runPrintExport({ file, format, heightMm });
+  goBtn.disabled = false;
+  goBtn.textContent = 'Save';
+  if ($('fileActions').dataset.file !== file) return;
+  const lines = ok ? printExportLines(payload)
+    : [{ level: 'fail', text: payload?.error || 'Could not export for 3D printing.' }];
+  list.innerHTML = lines.map((line) => `<li class="${escape(line.level)}">${escape(line.text)}</li>`).join('');
+  list.hidden = false;
+  if (ok && canReveal(location.hostname)) {
+    fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file: payload.file }) });
+  }
+});
+
+let activeUltraDetailJob = null;
+$('ultraDetailBtn').addEventListener('click', async () => {
+  const file = $('fileActions').dataset.sourceModel || $('fileActions').dataset.file;
+  const image = $('fileActions').dataset.image;
+  const mode = $('ultraDetailMode').value;
+  const statusEl = $('ultraDetailStatus');
+  const runBtn = $('ultraDetailBtn');
+  const cancelBtn = $('ultraDetailCancelBtn');
+  if (!image) {
+    statusEl.textContent = 'This model has no front picture on disk.';
+    statusEl.hidden = false;
+    return;
+  }
+  $('ultraDetailPanel').open = true;
+  runBtn.disabled = true;
+  statusEl.textContent = 'Starting…';
+  statusEl.hidden = false;
+  const { ok, payload } = await startUltraDetail({ file, image, mode, cull: true });
+  if (!ok || !payload?.job_id) {
+    statusEl.textContent = payload?.error || 'Could not start Ultra detail.';
+    runBtn.disabled = false;
+    return;
+  }
+  activeUltraDetailJob = payload.job_id;
+  cancelBtn.hidden = false;
+  const final = await pollUltraDetail(payload.job_id, (st) => {
+    statusEl.textContent = `${st.phase} (${st.overall_pct}%)`;
+  });
+  activeUltraDetailJob = null;
+  cancelBtn.hidden = true;
+  runBtn.disabled = false;
+  if (final?.status === 'done') {
+    statusEl.textContent = `Done: saved ${final.output_file.split('/').pop()}`;
+    const stepKey = `ultradetail_${mode}`;
+    if (current && current.model === file) {
+      current[stepKey] = final.output_file;
+      $('ultraBakeRow').hidden = false;
+      viewingStep = null;
+      showStep(current, stepKey);
+    }
+    if (canReveal(location.hostname)) {
+      fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file: final.output_file }) });
+    }
+  } else if (final) {
+    statusEl.textContent = final.error || final.phase;
+  }
+});
+
+$('ultraPaintBtn').addEventListener('click', async () => {
+  const ref = $('fileActions').dataset.sourceModel || $('fileActions').dataset.file;
+  const activeMode = viewingStep?.startsWith('ultradetail_fast') ? 'fast'
+    : viewingStep?.startsWith('ultradetail_best') ? 'best'
+      : (current?.ultradetail_best ? 'best' : 'fast');
+  const activeSculpt = current?.[`ultradetail_${activeMode}`];
+  const statusEl = $('ultraDetailStatus');
+  const runBtn = $('ultraDetailBtn');
+  const paintBtn = $('ultraPaintBtn');
+  const bakeBtn = $('ultraBakeBtn');
+  const cancelBtn = $('ultraDetailCancelBtn');
+  if (!activeSculpt || !ref) {
+    statusEl.textContent = 'Run Ultra detail first to create a sculpt.';
+    statusEl.hidden = false;
+    return;
+  }
+  $('ultraDetailPanel').open = true;
+  runBtn.disabled = true;
+  paintBtn.disabled = true;
+  bakeBtn.disabled = true;
+  statusEl.textContent = 'Painting vertex colours…';
+  statusEl.hidden = false;
+  const { ok, payload } = await startUltraVertexPaint({ file: activeSculpt, ref });
+  if (!ok || !payload?.job_id) {
+    statusEl.textContent = payload?.error || 'Could not start Vertex paint.';
+    runBtn.disabled = false;
+    paintBtn.disabled = false;
+    bakeBtn.disabled = false;
+    return;
+  }
+  activeUltraDetailJob = payload.job_id;
+  cancelBtn.hidden = false;
+  const final = await pollUltraDetail(payload.job_id, (st) => {
+    statusEl.textContent = `${st.phase} (${st.overall_pct}%)`;
+  });
+  activeUltraDetailJob = null;
+  cancelBtn.hidden = true;
+  runBtn.disabled = false;
+  paintBtn.disabled = false;
+  bakeBtn.disabled = false;
+  if (final?.status === 'done') {
+    statusEl.textContent = `Done: saved ${final.output_file.split('/').pop()}`;
+    const paintedKey = `ultradetail_${activeMode}_painted`;
+    if (current && current.model === ref) {
+      current[paintedKey] = final.output_file;
+      viewingStep = null;
+      showStep(current, paintedKey);
+    }
+    if (canReveal(location.hostname)) {
+      fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file: final.output_file }) });
+    }
+  } else if (final) {
+    statusEl.textContent = final.error || final.phase;
+  }
+});
+
+$('ultraBakeBtn').addEventListener('click', async () => {
+  const ref = $('fileActions').dataset.sourceModel || $('fileActions').dataset.file;
+  const activeMode = viewingStep?.startsWith('ultradetail_fast') ? 'fast'
+    : viewingStep?.startsWith('ultradetail_best') ? 'best'
+      : (current?.ultradetail_best ? 'best' : 'fast');
+  const activeSculpt = current?.[`ultradetail_${activeMode}`];
+  const statusEl = $('ultraDetailStatus');
+  const runBtn = $('ultraDetailBtn');
+  const paintBtn = $('ultraPaintBtn');
+  const bakeBtn = $('ultraBakeBtn');
+  const cancelBtn = $('ultraDetailCancelBtn');
+  if (!activeSculpt || !ref) {
+    statusEl.textContent = 'Run Ultra detail first to create a sculpt.';
+    statusEl.hidden = false;
+    return;
+  }
+  $('ultraDetailPanel').open = true;
+  runBtn.disabled = true;
+  paintBtn.disabled = true;
+  bakeBtn.disabled = true;
+  statusEl.textContent = 'Starting bake…';
+  statusEl.hidden = false;
+  const { ok, payload } = await startUltraBake({
+    file: activeSculpt,
+    ref,
+    targetFaces: Number($('ultraBakeFaces').value) || 40000,
+    pixelMatch: true,
+  });
+  if (!ok || !payload?.job_id) {
+    statusEl.textContent = payload?.error || 'Could not start Bake & Paint.';
+    runBtn.disabled = false;
+    paintBtn.disabled = false;
+    bakeBtn.disabled = false;
+    return;
+  }
+  activeUltraDetailJob = payload.job_id;
+  cancelBtn.hidden = false;
+  const final = await pollUltraDetail(payload.job_id, (st) => {
+    statusEl.textContent = `${st.phase} (${st.overall_pct}%)`;
+  });
+  activeUltraDetailJob = null;
+  cancelBtn.hidden = true;
+  runBtn.disabled = false;
+  paintBtn.disabled = false;
+  bakeBtn.disabled = false;
+  if (final?.status === 'done') {
+    statusEl.textContent = `Done: saved ${final.output_file.split('/').pop()}`;
+    const bakedKey = `ultradetail_${activeMode}_baked`;
+    if (current && current.model === ref) {
+      current[bakedKey] = final.output_file;
+      viewingStep = null;
+      showStep(current, bakedKey);
+    }
+    if (canReveal(location.hostname)) {
+      fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file: final.output_file }) });
+    }
+  } else if (final) {
+    statusEl.textContent = final.error || final.phase;
+  }
+});
+
+$('ultraDetailCancelBtn').addEventListener('click', async () => {
+  if (!activeUltraDetailJob) return;
+  await fetch(`/api/ultra-detail/${encodeURIComponent(activeUltraDetailJob)}/cancel`, { method: 'POST' }).catch(() => null);
 });
 
 $('copyPathBtn').addEventListener('click', async (event) => {
@@ -424,13 +651,15 @@ const ctx = {
   },
 };
 
-function show(asset) {
+function show(asset, { keepCamera = false } = {}) {
   closeSheet($('stage'));   // Create/Activity/How to use/About cover the viewer; get them out of the way
+  const sameAsset = asset && asset === current;
   current = asset;
   viewingMaking = false;
   viewingPictures = false;
   viewingStep = null;
   viewingSkin = null;
+  if (!sameAsset) $('ultraDetailPanel').open = Boolean(activeUltraDetailJob);
   $('progress').hidden = true;
   renderLibrary();
   $('vTitle').textContent = asset?.name ?? '';
@@ -451,13 +680,13 @@ function show(asset) {
     const prefer = [playNext, 'idle', 'walk'].map((name) => asset.clips.findIndex((c) => c.name === name)).find((i) => i >= 0);
     const index = prefer ?? 0;
     playNext = null;
-    viewer.setClips(asset.clips.map((c) => ({ name: c.name.replace(/_/g, ' '), url: url(c.file), file: c.file })), { restUrl: url(asset.rigged), index });
+    viewer.setClips(asset.clips.map((c) => ({ name: c.name.replace(/_/g, ' '), url: url(c.file), file: c.file })), { restUrl: url(asset.rigged), index, keepCamera });
   } else if (asset.kind === 'prop set' && asset.props.length) {
-    viewer.setClips(asset.props.map((p) => ({ name: p.name.replace(/[_-]/g, ' '), url: url(p.file), file: p.file })), { still: true });
+    viewer.setClips(asset.props.map((p) => ({ name: p.name.replace(/[_-]/g, ' '), url: url(p.file), file: p.file })), { still: true, keepCamera });
   } else {
     viewer.setClips([]);
     const model = displayModel(asset);
-    if (model) viewer.load(url(model), { label: asset.name });
+    if (model) viewer.load(url(model), { label: asset.name, keepCamera });
     else if (asset.picture) {
       const inRun = making && !making.finished && !making.failed && making.made?.picture === asset.picture;
       viewer.showImage(fresh(asset.picture), inRun ? 'Being made into 3D now. Its progress is above.'

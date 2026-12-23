@@ -47,6 +47,7 @@ import preview_api
 import request_utils
 import skins_api
 import studio_auth
+import ultra_detail_api
 import usage_api
 from activity_api import ChainRunner, chain_from_form, read_history
 from assets_api import assets_payload, list_assets
@@ -234,6 +235,7 @@ SF3D_ROCM_VENDOR = REPO / "vendor" / "stable-fast-3d"
 SF3D_ROCM_PYTHON = SF3D_ROCM_VENDOR / ".venv" / "bin" / "python"
 SF3D_ROCM_MARKER = SF3D_ROCM_VENDOR / ".i2l-build-complete"
 OUTPUT_ROOT = REPO / "output"
+ULTRA_DETAIL_JOBS = ultra_detail_api.UltraDetailJobManager(OUTPUT_ROOT)
 BASELINE_PATH = REPO / "viewer" / "generate_baseline.json"  # shipped default, never written
 # Timings learned on this machine. Under output/ (git-ignored): writing the tracked file
 # above left every install with a local edit, and the installer then refused to update.
@@ -3234,6 +3236,21 @@ class Handler(SimpleHTTPRequestHandler):
         if parts == ["api", "roblox-export"]:
             self._roblox_export()
             return
+        if parts == ["api", "print-export"]:
+            self._print_export()
+            return
+        if parts == ["api", "ultra-detail", "start"]:
+            self._ultra_detail_start()
+            return
+        if parts == ["api", "ultra-detail", "bake"]:
+            self._ultra_detail_bake()
+            return
+        if parts == ["api", "ultra-detail", "vertex-paint"]:
+            self._ultra_detail_vertex_paint()
+            return
+        if len(parts) == 4 and parts[:2] == ["api", "ultra-detail"] and parts[3] == "cancel":
+            self._ultra_detail_cancel(parts[2])
+            return
         if len(parts) == 4 and parts[:2] == ["api", "addons"] and parts[3] == "install":
             self._addon_install(parts[2])
             return
@@ -3730,6 +3747,15 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if parts == ["api", "hf", "status"]:
             self._send_json(200, hf_api.status())
+            return
+        if parts == ["api", "ultra-detail", "status"]:
+            self._send_json(200, ultra_detail_api.status_payload())
+            return
+        if len(parts) == 4 and parts[:2] == ["api", "ultra-detail"] and parts[3] == "status":
+            try:
+                self._send_json(200, ULTRA_DETAIL_JOBS.status(parts[2]))
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc)})
             return
         if parts == ["api", "catalog"]:
             self._send_json(200, catalog_payload())
@@ -4694,6 +4720,90 @@ class Handler(SimpleHTTPRequestHandler):
             self._send_json(422, {"error": str(exc)})
             return
         self._send_json(200, made)
+
+    def _print_export(self) -> None:
+        """`{file, format?, height_mm?}`: write a cleaned, Z-up .3MF or .STL beside an output file."""
+        body = self._read_json_body()
+        if body is None:
+            return
+        try:
+            made = ultra_detail_api.export_3dprint(
+                OUTPUT_ROOT,
+                str(body.get("file", "")),
+                fmt=str(body.get("format") or "3mf"),
+                height_mm=float(body.get("height_mm") if body.get("height_mm") not in (None, "") else 150.0),
+            )
+        except (ValueError, TypeError) as exc:
+            self._send_json(422, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            self._send_json(503, {"error": str(exc)})
+            return
+        self._send_json(200, made)
+
+    def _ultra_detail_start(self) -> None:
+        body = self._read_json_body()
+        if body is None:
+            return
+        try:
+            job = ULTRA_DETAIL_JOBS.start(
+                file=str(body.get("file", "")),
+                image=str(body.get("image", "")),
+                mode=str(body.get("mode") or "best"),
+                cull=bool(body.get("cull", True)),
+            )
+        except (ValueError, TypeError) as exc:
+            self._send_json(422, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            self._send_json(409, {"error": str(exc)})
+            return
+        self._send_json(202, job.payload())
+
+    def _ultra_detail_bake(self) -> None:
+        body = self._read_json_body()
+        if body is None:
+            return
+        try:
+            job = ULTRA_DETAIL_JOBS.start_bake(
+                file=str(body.get("file", "")),
+                ref=str(body.get("ref", "")),
+                target_faces=int(body.get("target_faces") if body.get("target_faces") not in (None, "") else 40_000),
+                pixel_match=bool(body.get("pixel_match", True)),
+            )
+        except (ValueError, TypeError) as exc:
+            self._send_json(422, {"error": str(exc)})
+            return
+        except FileNotFoundError as exc:
+            self._send_json(503, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            self._send_json(409, {"error": str(exc)})
+            return
+        self._send_json(202, job.payload())
+
+    def _ultra_detail_vertex_paint(self) -> None:
+        body = self._read_json_body()
+        if body is None:
+            return
+        try:
+            job = ULTRA_DETAIL_JOBS.start_vertex_paint(
+                file=str(body.get("file", "")),
+                ref=str(body.get("ref", "")),
+            )
+        except (ValueError, TypeError) as exc:
+            self._send_json(422, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            self._send_json(409, {"error": str(exc)})
+            return
+        self._send_json(202, job.payload())
+
+    def _ultra_detail_cancel(self, job_id: str) -> None:
+        try:
+            self._send_json(200, ULTRA_DETAIL_JOBS.cancel(job_id))
+        except KeyError as exc:
+            self._send_json(404, {"error": str(exc)})
 
     def _read_json_body(self, limit: int = 4096) -> dict[str, Any] | None:
         """Read a JSON POST body or send an error and return None."""

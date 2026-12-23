@@ -29,7 +29,39 @@ if str(REPO) not in sys.path:
 from image_to_3dlab import afultradetail_torch as aft
 from image_to_3dlab import blender as _blender
 from image_to_3dlab import host as _host
+from image_to_3dlab import matte as _matte
 from image_to_3dlab import ultradetail_mlx as ud
+
+
+def _prepare_cutout(mesh_path: Path, image_path: Path, tmp_dir: Path) -> Path:
+    """Return an RGBA cutout PNG, reusing `.svviews/view_000.png` or cutting out with `matte`."""
+    from PIL import Image
+
+    with Image.open(image_path) as raw:
+        if _matte.is_matted(raw):
+            if raw.mode == "RGBA":
+                return image_path
+            out = tmp_dir / f"{image_path.stem}_rgba.png"
+            raw.convert("RGBA").save(out)
+            return out
+
+    sibling = mesh_path.with_suffix(".svviews") / "view_000.png"
+    if sibling.is_file():
+        with Image.open(sibling) as sv:
+            if _matte.is_matted(sv):
+                if sv.mode == "RGBA":
+                    print(f"[matte] reusing existing cutout {sibling.name}", flush=True)
+                    return sibling
+                out = tmp_dir / f"{sibling.stem}_rgba.png"
+                sv.convert("RGBA").save(out)
+                return out
+
+    with Image.open(image_path) as raw:
+        cutout, model_used = _matte.cut_out(raw, allow_download=False)
+    out = tmp_dir / f"{image_path.stem}_cutout.png"
+    cutout.save(out)
+    print(f"[matte] cut out {image_path.name} with {model_used}", flush=True)
+    return out
 
 
 def _maybe_cull(mesh_path: Path, tmp_dir: Path) -> Path:
@@ -91,12 +123,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     with tempfile.TemporaryDirectory(prefix="ultra_detail_") as tmp:
-        input_mesh = _maybe_cull(args.mesh, Path(tmp)) if (args.cull and not args.dry_run) else args.mesh
+        tmp_dir = Path(tmp)
+        input_image = args.image if args.dry_run else _prepare_cutout(args.mesh, args.image, tmp_dir)
+        input_mesh = _maybe_cull(args.mesh, tmp_dir) if (args.cull and not args.dry_run) else args.mesh
         if choice.engine == "mlx":
             cmd = ud.build_worker_argv(
                 venv_python=paths["venv_python"],
                 worker_script=worker,
-                image_path=args.image,
+                image_path=input_image,
                 mesh_path=input_mesh,
                 out_path=args.out,
                 model_dir=paths["model_dir"],
@@ -112,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
             cmd = aft.build_torch_worker_argv(
                 python_exe=sys.executable,
                 worker_script=worker,
-                image_path=args.image,
+                image_path=input_image,
                 mesh_path=input_mesh,
                 out_path=args.out,
                 model_dir=paths["model_dir"],

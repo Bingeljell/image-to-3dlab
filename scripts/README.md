@@ -53,6 +53,7 @@ game-ready LODs), start with [the prop sheet guide](../docs/prop-sheets.md).
 | `ultra_detail_generate.py` | Refine a mesh into a high-detail sculpt using Ultra detail. |
 | `ultra_detail_mlx_worker.py` | Run Ultra detail (Direct3D-V3 1.1) inside the Apple Silicon MLX environment. |
 | `afultradetail_torch_worker.py` | Run afultradetail_torch: AssetFurnace's PyTorch bf16 SDPA port of Direct3D-V3 1.1. |
+| `paint_vertex_colors.py` | Transfer starter-mesh colours onto a high-detail sculpt as vertex colours. |
 | `hero_route.py` | Build a hero character: a full-body model with a high-detail head grafted on, as one GLB. |
 | `hero_blender.py` | Join a grafted head and body into one object, or render a check sheet, in a background Blender. |
 | `upscale_esrgan.py` | Upscale a picture 4x with Real-ESRGAN, then resize it to a square of SIZE pixels. |

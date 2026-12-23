@@ -94,7 +94,17 @@ export function displayModel(asset) {
 /** The GLB one finished step made, so each step can be downloaded on its own: the raw
  *  model from before Finish and Pixel Match, not only the latest one. */
 export function stepFile(asset, stepId) {
-  return { model: asset.model, finished: asset.finished, rigged: asset.rigged }[stepId] || null;
+  return {
+    model: asset.model,
+    ultradetail_fast: asset.ultradetail_fast,
+    ultradetail_fast_painted: asset.ultradetail_fast_painted,
+    ultradetail_fast_baked: asset.ultradetail_fast_baked,
+    ultradetail_best: asset.ultradetail_best,
+    ultradetail_best_painted: asset.ultradetail_best_painted,
+    ultradetail_best_baked: asset.ultradetail_best_baked,
+    finished: asset.finished,
+    rigged: asset.rigged,
+  }[stepId] || null;
 }
 
 /** Whether Fix a spot can work on what the viewer shows: the finished model, either as the

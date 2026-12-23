@@ -1854,6 +1854,15 @@ def test_the_setup_question_lists_what_comes_down_beyond_the_weights():
 def test_the_switcher_lists_every_model_the_asset_has():
     out = _run("model-switch.js", """console.log(JSON.stringify({
       full: m.modelChoices({ model: 'a.glb', finished: 'b.glb', rigged: 'c.glb' }).map((c) => [c.step, c.label, c.file]),
+      ultra: m.modelChoices({
+        model: 'a.glb',
+        ultradetail_fast: 'uf.glb',
+        ultradetail_fast_painted: 'ufp.glb',
+        ultradetail_best: 'ub.glb',
+        ultradetail_best_painted: 'ubp.glb',
+        ultradetail_best_baked: 'ubb.glb',
+        finished: 'b.glb',
+      }).map((c) => [c.step, c.label, c.file]),
       rawOnly: m.modelChoices({ model: 'a.glb' }).map((c) => c.step),
       pictureOnly: m.modelChoices({ kind: 'picture', picture: 'p.png' }),
       propSet: m.modelChoices({ kind: 'prop set', model: 'a.glb' }),
@@ -1861,6 +1870,15 @@ def test_the_switcher_lists_every_model_the_asset_has():
     }));""")
     assert out == {
         "full": [["model", "3D model", "a.glb"], ["finished", "Finished", "b.glb"], ["rigged", "Rigged", "c.glb"]],
+        "ultra": [
+            ["model", "3D model", "a.glb"],
+            ["ultradetail_fast", "Ultra Fast", "uf.glb"],
+            ["ultradetail_fast_painted", "Ultra Fast Painted", "ufp.glb"],
+            ["ultradetail_best", "Ultra Best", "ub.glb"],
+            ["ultradetail_best_painted", "Ultra Best Painted", "ubp.glb"],
+            ["ultradetail_best_baked", "Ultra Best Baked", "ubb.glb"],
+            ["finished", "Finished", "b.glb"],
+        ],
         "rawOnly": ["model"],
         "pictureOnly": [],
         "propSet": [],

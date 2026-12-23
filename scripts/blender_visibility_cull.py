@@ -46,8 +46,14 @@ views = int(argv[2]) if len(argv) > 2 else 200
 res = int(argv[3]) if len(argv) > 3 else 512
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=src)
-meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+try:
+    bpy.ops.import_scene.gltf(filepath=src, disable_bone_shape=True)
+except TypeError:
+    bpy.ops.import_scene.gltf(filepath=src)
+meshes = [
+    o for o in bpy.data.objects
+    if o.type == "MESH" and not any(c.name == "glTF_not_exported" for c in o.users_collection)
+]
 if not meshes:
     raise SystemExit(f"no mesh in {src}")
 bpy.ops.object.select_all(action="DESELECT")

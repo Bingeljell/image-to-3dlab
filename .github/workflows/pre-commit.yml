@@ -67,13 +67,19 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
+      - name: Keep uv cache and temp files off C:\
+        shell: pwsh
+        run: |
+          "UV_CACHE_DIR=$env:RUNNER_TEMP\uv-cache" | Add-Content -Path $env:GITHUB_ENV
+          "TEMP=$env:RUNNER_TEMP" | Add-Content -Path $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" | Add-Content -Path $env:GITHUB_ENV
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.13.7"
           enable-cache: false
       - uses: actions/cache@v6
         with:
-          path: ~\AppData\Local\uv\cache
+          path: ${{ runner.temp }}\uv-cache
           key: ${{ runner.os }}-uv-${{ hashFiles('uv.lock') }}
           restore-keys: |
             ${{ runner.os }}-uv-

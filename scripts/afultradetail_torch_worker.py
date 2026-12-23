@@ -297,6 +297,7 @@ class SparseDiTTorch(nn.Module):
         )
 
 
+@torch.inference_mode()
 def build_bonfire_cache(
     model: SparseDiTTorch,
     coords_np: np.ndarray,
@@ -516,7 +517,8 @@ def _encode_image(encoder_dir: Path, image_path: Path, image_size: int, device: 
 
     backbone = DINOv3ViTModel.from_pretrained(str(encoder_dir), torch_dtype=dtype, local_files_only=True).to(device).eval()
     tokens = backbone.embeddings(tensor)
-    positions = backbone.rope_embeddings(tensor)
+    rope = getattr(backbone, "rope_embeddings", None) or backbone.rotary_emb
+    positions = rope(tensor)
     blocks = getattr(backbone, "model", backbone).layer
     feats = []
     for depth, block in enumerate(blocks, start=1):
@@ -537,12 +539,12 @@ def _load_model(ckpt_path: Path, cfg: dict, device: torch.device, dtype: torch.d
     with safe_open(str(ckpt_path), framework="pt", device="cpu") as f:
         valid_keys = shibboleth_check(f.keys(), prefix=prefix)
         for key in valid_keys:
-            state[key.removeprefix(prefix)] = f.get_tensor(key).to(dtype)
+            state[key.removeprefix(prefix)] = f.get_tensor(key).to(device=device, dtype=dtype)
     model = SparseDiTTorch(cfg["denoiser"])
-    missing, unexpected = model.load_state_dict(state, strict=False)
+    missing, unexpected = model.load_state_dict(state, strict=False, assign=True)
     if missing or unexpected:
         raise RuntimeError(f"weight mismatch: missing={len(missing)} unexpected={len(unexpected)}")
-    return model.to(device=device, dtype=dtype).eval()
+    return model.eval()
 
 
 def _pick_device(requested: str) -> tuple[torch.device, torch.dtype]:

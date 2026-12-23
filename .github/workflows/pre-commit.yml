@@ -65,6 +65,11 @@ jobs:
     needs: pre-commit
     runs-on: windows-latest
     continue-on-error: true
+    env:
+      # Windows runners have very little free space on C:\; keep uv's cache and temp files on D:\.
+      UV_CACHE_DIR: ${{ runner.temp }}\uv-cache
+      TEMP: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -73,7 +78,7 @@ jobs:
           enable-cache: false
       - uses: actions/cache@v6
         with:
-          path: ~\AppData\Local\uv\cache
+          path: ${{ runner.temp }}\uv-cache
           key: ${{ runner.os }}-uv-${{ hashFiles('uv.lock') }}
           restore-keys: |
             ${{ runner.os }}-uv-

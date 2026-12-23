@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `left_input`, when they are under `output/`), else the ones it read, kept in its `.svviews` folder. (#316, thanks @matthewschwarze)
 
 ### Fixed
+- **Windows CI stores `uv` cache and temp files on `${{ runner.temp }}` (`D:\`)** (`.github/workflows/pre-commit.yml`): stops GitHub's `windows-latest` runners from filling `C:\` and crashing the runner process mid-suite.
 - **Listed `paint_vertex_colors.py` in `scripts/README.md`** (`scripts/README.md`): satisfies the scripts registry check.
 - **Studio Ultra detail UX, matte clay preview, and camera preservation** (`viewer/studio.html`, `viewer/studio/studio.css`, `viewer/studio/ultra_detail.js`, `viewer/studio/viewer.js`, `viewer/studio/app.js`): collapses the **Ultra detail** card by default (auto-opening while running) with visible 1-line helper labels for **Vertex paint** and **Bake & Paint**, previews unstyled default-material GLBs as neutral matte clay instead of pure white metal, always sends the raw starter mesh to Ultra detail, auto-loads finished outputs, and preserves camera orbit when switching pills on the same asset.
 - **`afultradetail_torch` works with `transformers` 5.x DINOv3 and loads 3.7× faster on CUDA** (`scripts/afultradetail_torch_worker.py`): falls back from `rope_embeddings` to `rotary_emb`, wraps `build_bonfire_cache` in `@torch.inference_mode()` to accept inference-mode DINOv3 tensors, and casts checkpoint tensors to `bf16` on the target device with `assign=True`.

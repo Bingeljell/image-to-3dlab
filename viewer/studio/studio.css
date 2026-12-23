@@ -180,8 +180,8 @@ a { color: inherit; }
 .step .sum .step-dl { color: inherit; text-decoration: underline; }
 .step .sum .linkish { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 .step .body { padding: 0 12px 12px 48px; display: grid; gap: 10px; font-size: 13px; color: var(--ash); }
-.side-foot { padding: 12px; border-top: 1px solid var(--line-hi); background: var(--coal); display: grid; gap: 12px; }
-.file-card { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.side-foot { padding: 10px; border-top: 1px solid var(--line-hi); background: var(--coal); display: grid; gap: 8px; }
+.file-card { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .file-card h3 { margin: 0; font: 600 11px/1.2 var(--f-ui); color: var(--ash); letter-spacing: .08em; text-transform: uppercase; }
 .model-stats { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
 .model-stats div { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
@@ -196,14 +196,25 @@ a { color: inherit; }
 .roblox-result li.fail::before { content: "✕ "; color: #e05050; }
 .roblox-result li.info::before { content: ""; }
 .roblox-result li.note::before { content: "• "; color: var(--ash); }
-.ultra-detail-panel { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--ember); border-radius: 10px; background: var(--raise); }
-.ultra-detail-panel h4 { margin: 0; font: 700 11px/1.2 var(--f-ui); color: var(--flame); letter-spacing: .08em; text-transform: uppercase; }
-.ultra-detail-panel .hint { margin: 0; font-size: 12px; color: var(--ash); }
-.ultra-detail-panel select { width: 100%; padding: 7px 9px; border: 1px solid var(--line-hi); border-radius: 8px; background: var(--coal); color: var(--bone); font-size: 13px; }
+.ultra-detail-panel { border: 1px solid var(--line-hi); border-radius: 10px; background: var(--raise); }
+.ultra-detail-panel[open] { border-color: var(--ember); }
+.ultra-detail-panel > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; cursor: pointer; list-style: none; font: 700 11px/1.2 var(--f-ui); color: var(--flame); letter-spacing: .08em; text-transform: uppercase; }
+.ultra-detail-panel > summary::-webkit-details-marker { display: none; }
+.ultra-detail-panel > summary::after { content: "▸"; font-size: 11px; color: var(--ash); }
+.ultra-detail-panel[open] > summary::after { content: "▾"; }
+.ultra-badge { margin-left: auto; font: 500 10.5px/1 var(--f-num); letter-spacing: 0; text-transform: none; color: var(--ash); }
+.ultra-detail-body { display: grid; gap: 7px; padding: 0 10px 10px; }
+.ultra-detail-panel .hint { margin: 0; font-size: 11.5px; line-height: 1.35; color: var(--ash); }
+.ultra-detail-panel select { width: 100%; padding: 6px 8px; border: 1px solid var(--line-hi); border-radius: 8px; background: var(--coal); color: var(--bone); font-size: 12.5px; }
 .ultra-detail-actions { display: flex; gap: 8px; align-items: center; }
-.ultra-detail-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; padding: 9px 12px; border: 1px solid var(--ember); border-radius: 8px; background: rgb(253 109 20 / .16); color: var(--bone); font: 600 13px/1.2 var(--f-ui); }
+.ultra-detail-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; padding: 8px 10px; border: 1px solid var(--ember); border-radius: 8px; background: rgb(253 109 20 / .16); color: var(--bone); font: 600 12.5px/1.2 var(--f-ui); }
 .ultra-detail-btn:hover:not(:disabled) { background: var(--ember); color: #1b0b02; }
 .ultra-detail-btn:disabled { opacity: .5; cursor: not-allowed; }
+.ultra-bake-row { display: grid; gap: 8px; padding-top: 7px; border-top: 1px solid var(--line); }
+.ultra-paint-opt, .ultra-bake-opt { display: grid; gap: 3px; }
+.ultra-paint-opt > button { width: 100%; justify-content: center; }
+.ultra-bake-controls { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+.ultra-bake-row[hidden] { display: none; }
 
 /* stack before the viewer gets squeezed: three columns need ~1150 px to leave it room */
 @media (max-width: 1150px) {

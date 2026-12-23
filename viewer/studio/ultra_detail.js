@@ -46,6 +46,26 @@ export async function startUltraDetail({ file, image, mode = 'best', cull = true
   return { ok: Boolean(response?.ok), payload };
 }
 
+export async function startUltraBake({ file, ref, targetFaces = 40000, pixelMatch = true }) {
+  const response = await fetch('/api/ultra-detail/bake', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file, ref, target_faces: Number(targetFaces) || 40000, pixel_match: Boolean(pixelMatch) }),
+  }).catch(() => null);
+  const payload = response ? await response.json().catch(() => null) : null;
+  return { ok: Boolean(response?.ok), payload };
+}
+
+export async function startUltraVertexPaint({ file, ref }) {
+  const response = await fetch('/api/ultra-detail/vertex-paint', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file, ref }),
+  }).catch(() => null);
+  const payload = response ? await response.json().catch(() => null) : null;
+  return { ok: Boolean(response?.ok), payload };
+}
+
 export async function pollUltraDetail(jobId, onUpdate) {
   for (;;) {
     const response = await fetch(`/api/ultra-detail/${encodeURIComponent(jobId)}/status`).catch(() => null);
@@ -60,6 +80,14 @@ export async function pollUltraDetail(jobId, onUpdate) {
 export function renderUltraDetailHint(status) {
   if (!status) return '';
   if (!status.supported) return 'Ultra detail runs on Apple Silicon Macs and NVIDIA GPUs.';
-  if (!status.best_ready) return 'Install Ultra detail in <a href="./setup.html">Setup &amp; Status</a> to enable this step.';
-  return esc('Sharpens the surface using the front picture. Best takes ~4-8 min on Mac or under a minute on NVIDIA.');
+  if (!status.best_ready && !status.fast_ready) return 'Install Ultra detail in <a href="./setup.html">Setup &amp; Status</a> to enable this step.';
+  return esc('Sharpens the sculpt from your picture. Best captures front & back; Fast is a quick preview.');
+}
+
+export function renderUltraDetailBadge(status) {
+  if (!status || !status.supported) return '';
+  if (status.best_ready && status.fast_ready) return 'Ready';
+  if (status.best_ready) return 'Best ready';
+  if (status.fast_ready) return 'Fast ready';
+  return 'Not installed';
 }

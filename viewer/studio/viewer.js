@@ -163,6 +163,25 @@ export function createStudioViewer({ stage, logoUrl, onClipChange, fixSession = 
     clay: new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.7, metalness: 0 }),
     normal: new THREE.MeshNormalMaterial(),
   };
+  // Untextured sculpt GLBs omit materials, so glTF defaults them to pure white metal (1.0/1.0).
+  // Preview them as neutral matte clay without modifying the raw GLB kept for 3D printing.
+  const defaultClay = new THREE.MeshStandardMaterial({ color: 0x9c9690, roughness: 0.78, metalness: 0 });
+  const isDefaultUnstyledMaterial = (entry) => {
+    const mat = entry.original;
+    return !mat?.map && !mat?.vertexColors && !entry.mesh.geometry?.attributes?.color
+      && mat?.color?.getHex?.() === 0xffffff && mat.metalness === 1 && mat.roughness === 1;
+  };
+  function applyDefaultClay(entries) {
+    for (const entry of entries) {
+      if (!isDefaultUnstyledMaterial(entry)) continue;
+      entry.original = defaultClay;
+      if (Array.isArray(entry.mesh.material)) {
+        entry.mesh.material = entry.mesh.material.map((m) => (m?.color?.getHex?.() === 0xffffff && m.metalness === 1 && m.roughness === 1 && !m.map && !m.vertexColors ? defaultClay : m));
+      } else {
+        entry.mesh.material = defaultClay;
+      }
+    }
+  }
 
   function setWireframe(on) {
     if (!view) return;
@@ -469,6 +488,7 @@ export function createStudioViewer({ stage, logoUrl, onClipChange, fixSession = 
           if (autoplay) player.play();
         }
         // keep wireframe and skeleton on across models and moves
+        applyDefaultClay(loaded.materials);
         const pressed = (act) => tools.querySelector(`[data-act="${act}"]`).getAttribute('aria-pressed') === 'true';
         if (pressed('wire')) setWireframe(true);
         if (pressed('clay')) setLook('clay');
@@ -545,7 +565,7 @@ export function createStudioViewer({ stage, logoUrl, onClipChange, fixSession = 
   let facing = null;
   function setFacing(forward) { facing = forward || null; }
 
-  function setClips(items, { restUrl = null, index = 0, still = false } = {}) {
+  function setClips(items, { restUrl = null, index = 0, still = false, keepCamera = false } = {}) {
     clips = items;
     clipBar.hidden = !items.length && !restUrl;
     if (clipBar.hidden) { clipBar.innerHTML = ''; return; }
@@ -558,8 +578,8 @@ export function createStudioViewer({ stage, logoUrl, onClipChange, fixSession = 
       + (still ? '' : `<span class="scrubber"><input type="range" class="scrub" data-scrub min="0" max="1000" value="0" aria-label="Scrub through the move"><span class="meta frame" data-frame>frame 0</span></span>`);
     if (clipIndex >= 0) onClipChange?.(items[clipIndex]);
     clipBar.dataset.rest = restUrl || '';
-    if (clipIndex >= 0) load(items[clipIndex].url, { label: items[clipIndex].name, autoplay: true });
-    else if (restUrl) load(restUrl, { label: 'rest pose' });
+    if (clipIndex >= 0) load(items[clipIndex].url, { label: items[clipIndex].name, autoplay: true, keepCamera });
+    else if (restUrl) load(restUrl, { label: 'rest pose', keepCamera });
   }
 
   // the scrubber: shows where the move is; dragging pauses and moves to that moment

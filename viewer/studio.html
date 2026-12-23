@@ -83,19 +83,38 @@
         </div>
         <ul class="roblox-result" id="robloxResult" aria-live="polite" hidden></ul>
         <ul class="roblox-result" id="printResult" aria-live="polite" hidden></ul>
-        <div class="ultra-detail-panel" id="ultraDetailPanel" hidden>
-          <h4>Ultra detail</h4>
-          <p class="hint" id="ultraDetailHint"></p>
-          <select id="ultraDetailMode" aria-label="Ultra detail mode">
-            <option value="best" selected>Best (sharpest front &amp; back)</option>
-            <option value="fast">Fast (quick preview)</option>
-          </select>
-          <div class="ultra-detail-actions">
-            <button class="ultra-detail-btn" id="ultraDetailBtn">Run Ultra detail</button>
-            <button class="ghost small" id="ultraDetailCancelBtn" hidden>Cancel</button>
+        <details class="ultra-detail-panel" id="ultraDetailPanel" hidden>
+          <summary><span>Ultra detail</span><span class="ultra-badge" id="ultraDetailBadge"></span></summary>
+          <div class="ultra-detail-body">
+            <p class="hint" id="ultraDetailHint"></p>
+            <select id="ultraDetailMode" aria-label="Ultra detail mode">
+              <option value="best" selected>Best (front &amp; back, ~4–8 min Mac)</option>
+              <option value="fast">Fast (quick preview, ~1 min Mac)</option>
+            </select>
+            <div class="ultra-detail-actions">
+              <button class="ultra-detail-btn" id="ultraDetailBtn">Run Ultra detail</button>
+              <button class="ghost small" id="ultraDetailCancelBtn" hidden>Cancel</button>
+            </div>
+            <div class="ultra-bake-row" id="ultraBakeRow" hidden>
+              <div class="ultra-paint-opt">
+                <button class="ghost small" id="ultraPaintBtn">Vertex paint</button>
+                <span class="hint">Full-res sculpt colour (no UVs; preview &amp; 3D print).</span>
+              </div>
+              <div class="ultra-bake-opt">
+                <div class="ultra-bake-controls">
+                  <select id="ultraBakeFaces" aria-label="Game-ready triangle count">
+                    <option value="20000">20k tris</option>
+                    <option value="40000" selected>40k tris</option>
+                    <option value="100000">100k tris</option>
+                  </select>
+                  <button class="ghost small" id="ultraBakeBtn">Bake &amp; Paint</button>
+                </div>
+                <span class="hint">Game-ready GLB with UVs, normal map &amp; Pixel Match.</span>
+              </div>
+            </div>
+            <p class="hint" id="ultraDetailStatus" aria-live="polite" hidden></p>
           </div>
-          <p class="hint" id="ultraDetailStatus" aria-live="polite" hidden></p>
-        </div>
+        </details>
       </section>
       <a class="primary export" id="download" data-tip="Download this model as a GLB for Godot, Unity, Unreal, Blender or three.js." hidden download>Download GLB</a></div>
   </aside>

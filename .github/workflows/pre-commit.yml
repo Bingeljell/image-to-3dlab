@@ -65,13 +65,14 @@ jobs:
     needs: pre-commit
     runs-on: windows-latest
     continue-on-error: true
-    env:
-      # Windows runners have very little free space on C:\; keep uv's cache and temp files on D:\.
-      UV_CACHE_DIR: ${{ runner.temp }}\uv-cache
-      TEMP: ${{ runner.temp }}
-      TMP: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@v7
+      - name: Keep uv cache and temp files off C:\
+        shell: pwsh
+        run: |
+          "UV_CACHE_DIR=$env:RUNNER_TEMP\uv-cache" | Add-Content -Path $env:GITHUB_ENV
+          "TEMP=$env:RUNNER_TEMP" | Add-Content -Path $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" | Add-Content -Path $env:GITHUB_ENV
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.13.7"

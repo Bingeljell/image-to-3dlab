@@ -179,9 +179,9 @@ def announcement(
     return "\n".join(lines)
 
 
-def confirm_install(yes: bool, prompt_fn: Callable[[str], str] = input) -> bool:
+def confirm_install(would_you_kindly: bool, prompt_fn: Callable[[str], str] = input) -> bool:
     """Require an explicit affirmative answer unless ``--yes`` was supplied."""
-    if yes:
+    if would_you_kindly:
         return True
     try:
         answer = prompt_fn("Download these files? [y/N]: ").strip().lower()
@@ -246,10 +246,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="print what would be downloaded and exit")
     args = parser.parse_args(argv)
 
-    if _host.host_platform() != _host.APPLE:
+    host_plat = _host.host_platform()
+    if host_plat not in {_host.APPLE, _host.NVIDIA}:
         print(
-            "Ultra detail currently supports Apple Silicon Macs (MLX). "
-            "Windows and Linux support is coming separately.",
+            "Ultra detail currently supports Apple Silicon Macs (MLX) and NVIDIA GPUs "
+            "(PyTorch CUDA). AMD support is coming separately.",
             file=sys.stderr,
         )
         return 2
@@ -262,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     _models_home.apply(repo=REPO)
-    if args.mode == "best":
+    if args.mode == "best" and host_plat == _host.APPLE:
         _ensure_mlx_runtime()
 
     for item in install_plan(args.mode):

@@ -130,7 +130,7 @@ def test_onboarding_is_needed_only_when_nothing_is_ready(monkeypatch, tmp_path):
     absent = tmp_path / "nothing-here"
     monkeypatch.setattr(bc, "_dir_state", lambda path: (False, 0))
     monkeypatch.setattr(bc, "CATALOG", tuple(
-        dataclasses.replace(b, build_probes=(absent,)) for b in bc.CATALOG
+        dataclasses.replace(b, build_probes=(absent,), build_probes_by_host={}) for b in bc.CATALOG
     ))
     # Pinned to a supported host: on any other machine every backend reports
     # "unsupported", which is a different question from "not installed yet".
@@ -273,7 +273,7 @@ def test_a_built_backend_missing_weights_is_offered_the_download():
 
 
 def test_a_backend_with_no_declared_probes_is_never_called_unbuilt():
-    assert all(b.build_present or b.build_probes for b in bc.CATALOG)
+    assert all(b.build_present or b.probes_for() for b in bc.CATALOG)
 
 
 # --- Which machines a backend runs on ---------------------------------------------------

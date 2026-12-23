@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Refine a mesh into a high-detail sculpt using Ultra detail (Apple Silicon MLX).
+"""Refine a mesh into a high-detail sculpt using Ultra detail (MLX on Mac, PyTorch on NVIDIA).
 
     python scripts/ultra_detail_generate.py --mesh MODEL.glb --image FRONT.png --out OUT.glb
-                                            [--mode best|fast] [--steps 15] [--cfg 4.0]
-                                            [--seed 2026] [--target-faces 0] [--cull]
+                                            [--mode best|fast] [--engine auto|mlx|torch]
+                                            [--steps 15] [--cfg 4.0] [--seed 2026]
+                                            [--target-faces 0] [--cull]
 
-Checks the licence policy (`ultra-detail`), confirms the MLX runtime and weights exist
-under `ASSETFURNACE_MODELS/ultra-detail/` (or `vendor/ultra-detail/models/`), optionally
-runs visibility culling on Pixal3D input meshes, invokes the isolated MLX worker, and
-writes a `.provenance.json` sidecar beside the output GLB. The pure helpers live in
-`image_to_3dlab/ultradetail_mlx.py`.
+Checks the licence policy (`ultra-detail`), confirms the weights exist under
+`ASSETFURNACE_MODELS/ultra-detail/` (or `vendor/ultra-detail/models/`), optionally
+runs visibility culling on Pixal3D input meshes, dispatches to MLX on Apple Silicon
+or `afultradetail_torch` on NVIDIA CUDA, and writes a `.provenance.json` sidecar
+beside the output GLB. Pure helpers live in `image_to_3dlab/ultradetail_mlx.py` and
+`image_to_3dlab/afultradetail_torch.py`.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from image_to_3dlab import afultradetail_torch as aft
 from image_to_3dlab import blender as _blender
 from image_to_3dlab import host as _host
 from image_to_3dlab import ultradetail_mlx as ud
@@ -52,6 +55,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, required=True, help="output GLB path")
     parser.add_argument("--mode", choices=tuple(ud.MODES), default=ud.DEFAULT_MODE,
                         help="best = 1024 (sharpest, default); fast = 512 (quick preview)")
+    parser.add_argument("--engine", choices=("auto", "mlx", "torch"), default="auto",
+                        help="auto picks MLX on Apple Silicon and afultradetail_torch on NVIDIA")
     parser.add_argument("--steps", type=int, default=None)
     parser.add_argument("--cfg", type=float, default=None)
     parser.add_argument("--seed", type=int, default=2026)
@@ -64,13 +69,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="check policy, files, and print the worker command without running")
     args = parser.parse_args(argv)
 
-    if _host.host_platform() != _host.APPLE:
-        print(
-            "Ultra detail currently runs on Apple Silicon Macs (MLX). "
-            "Windows and Linux support is coming separately.",
-            file=sys.stderr,
-        )
-        return 2
+    choice = aft.choose_engine(_host.host_platform(), args.engine)
 
     for label, path in (("--mesh", args.mesh), ("--image", args.image)):
         if not path.is_file():
@@ -78,32 +77,53 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     ud.check_policy()
-    missing = ud.missing_requirements(args.mode)
+    if choice.engine == "mlx":
+        missing = ud.missing_requirements(args.mode)
+        paths = ud.resolve_paths(args.mode)
+        worker = REPO / "scripts" / "ultra_detail_mlx_worker.py"
+    else:
+        missing = aft.missing_torch_requirements(args.mode)
+        paths = aft.resolve_torch_paths(args.mode)
+        worker = REPO / "scripts" / "afultradetail_torch_worker.py"
     if missing:
         for line in missing:
             print(line, file=sys.stderr)
         return 2
 
-    paths = ud.resolve_paths(args.mode)
-    worker = REPO / "scripts" / "ultra_detail_mlx_worker.py"
-
     with tempfile.TemporaryDirectory(prefix="ultra_detail_") as tmp:
         input_mesh = _maybe_cull(args.mesh, Path(tmp)) if (args.cull and not args.dry_run) else args.mesh
-        cmd = ud.build_worker_argv(
-            venv_python=paths["venv_python"],
-            worker_script=worker,
-            image_path=args.image,
-            mesh_path=input_mesh,
-            out_path=args.out,
-            model_dir=paths["model_dir"],
-            encoder_dir=paths["encoder_dir"],
-            mode=args.mode,
-            steps=args.steps,
-            cfg=args.cfg,
-            seed=args.seed,
-            max_tokens=args.max_tokens,
-            target_faces=args.target_faces,
-        )
+        if choice.engine == "mlx":
+            cmd = ud.build_worker_argv(
+                venv_python=paths["venv_python"],
+                worker_script=worker,
+                image_path=args.image,
+                mesh_path=input_mesh,
+                out_path=args.out,
+                model_dir=paths["model_dir"],
+                encoder_dir=paths["encoder_dir"],
+                mode=args.mode,
+                steps=args.steps,
+                cfg=args.cfg,
+                seed=args.seed,
+                max_tokens=args.max_tokens,
+                target_faces=args.target_faces,
+            )
+        else:
+            cmd = aft.build_torch_worker_argv(
+                python_exe=sys.executable,
+                worker_script=worker,
+                image_path=args.image,
+                mesh_path=input_mesh,
+                out_path=args.out,
+                model_dir=paths["model_dir"],
+                encoder_dir=paths["encoder_dir"],
+                mode=args.mode,
+                steps=args.steps,
+                cfg=args.cfg,
+                seed=args.seed,
+                max_tokens=args.max_tokens,
+                target_faces=args.target_faces,
+            )
         if args.dry_run:
             print(" ".join(cmd))
             return 0
@@ -114,18 +134,17 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
     spec = ud.get_mode(args.mode)
-    sidecar = ud.write_sidecar(
-        args.mesh,
-        args.out,
-        mode=args.mode,
-        parameters={
-            "steps": spec.steps if args.steps is None else args.steps,
-            "cfg": spec.cfg if args.cfg is None else args.cfg,
-            "seed": args.seed,
-            "target_faces": args.target_faces,
-            "culled": bool(args.cull),
-        },
-    )
+    params = {
+        "steps": spec.steps if args.steps is None else args.steps,
+        "cfg": spec.cfg if args.cfg is None else args.cfg,
+        "seed": args.seed,
+        "target_faces": args.target_faces,
+        "culled": bool(args.cull),
+    }
+    if choice.engine == "mlx":
+        sidecar = ud.write_sidecar(args.mesh, args.out, mode=args.mode, parameters=params)
+    else:
+        sidecar = aft.write_torch_sidecar(args.mesh, args.out, mode=args.mode, parameters=params)
     print(f"wrote {args.out} (provenance: {sidecar})")
     return 0
 

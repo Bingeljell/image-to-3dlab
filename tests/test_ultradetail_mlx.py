@@ -100,7 +100,9 @@ def test_write_sidecar_standalone_and_derived(tmp_path):
     assert "DINOv3 rules apply." in derived["license"]["conditions"]
 
 
-def test_cli_refuses_non_mac_and_supports_dry_run(tmp_path, monkeypatch, capsys):
+def test_cli_routes_nvidia_to_torch_and_apple_to_mlx(tmp_path, monkeypatch, capsys):
+    from image_to_3dlab import afultradetail_torch as aft
+
     mesh = tmp_path / "in.glb"
     img = tmp_path / "in.png"
     out = tmp_path / "out.glb"
@@ -108,8 +110,15 @@ def test_cli_refuses_non_mac_and_supports_dry_run(tmp_path, monkeypatch, capsys)
     img.write_bytes(b"i")
 
     monkeypatch.setattr(udg._host, "host_platform", lambda: udg._host.NVIDIA)
-    assert udg.main(["--mesh", str(mesh), "--image", str(img), "--out", str(out)]) == 2
-    assert "Apple Silicon" in capsys.readouterr().err
+    monkeypatch.setattr(aft, "missing_torch_requirements", lambda _mode: [])
+    monkeypatch.setattr(aft, "resolve_torch_paths", lambda _mode: {
+        "model_dir": tmp_path / "mlx-1024",
+        "encoder_dir": tmp_path / "dinov3",
+    })
+    assert udg.main(["--mesh", str(mesh), "--image", str(img), "--out", str(out), "--dry-run"]) == 0
+    nv_stdout = capsys.readouterr().out
+    assert "afultradetail_torch_worker.py" in nv_stdout
+    assert "--window-size 32" in nv_stdout
 
     monkeypatch.setattr(udg._host, "host_platform", lambda: udg._host.APPLE)
     monkeypatch.setattr(ud, "missing_requirements", lambda _mode: [])

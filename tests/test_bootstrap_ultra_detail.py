@@ -61,10 +61,14 @@ def test_confirm_install_requires_explicit_yes():
     assert bud.confirm_install(False, prompt_fn=lambda _: "no") is False
 
 
-def test_main_refuses_non_mac_and_supports_dry_run(monkeypatch, capsys):
-    monkeypatch.setattr(bud._host, "host_platform", lambda: bud._host.NVIDIA)
+def test_main_refuses_amd_and_supports_dry_run(monkeypatch, capsys):
+    monkeypatch.setattr(bud._host, "host_platform", lambda: bud._host.AMD)
     assert bud.main(["--yes"]) == 2
-    assert "Apple Silicon" in capsys.readouterr().err
+    assert "AMD support is coming separately" in capsys.readouterr().err
+
+    monkeypatch.setattr(bud._host, "host_platform", lambda: bud._host.NVIDIA)
+    assert bud.main(["--dry-run"]) == 0
+    assert "About to install Ultra detail" in capsys.readouterr().out
 
     monkeypatch.setattr(bud._host, "host_platform", lambda: bud._host.APPLE)
     assert bud.main(["--dry-run"]) == 0

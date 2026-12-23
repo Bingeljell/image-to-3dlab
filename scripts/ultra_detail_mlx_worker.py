@@ -405,7 +405,7 @@ def main(argv: list[str] | None = None) -> int:
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_mesh = d3d["export_mesh"](v, f, args.target_faces)
+    out_mesh = d3d["export_mesh"](v, f, args.target_faces if args.target_faces > 0 else None)
     out_mesh.export(str(out_path))
     print(f"[done] {len(out_mesh.faces):,}f -> {out_path}", flush=True)
     return 0

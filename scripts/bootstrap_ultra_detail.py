@@ -190,11 +190,6 @@ def confirm_install(would_you_kindly: bool, prompt_fn: Callable[[str], str] = in
     return answer in {"y", "yes"}
 
 
-MLX_PACKAGES = [
-    "mlx>=0.30", "mlx-metal>=0.30", "mlx-vlm", "trimesh", "pyfqmr", "scikit-image>=0.22,<0.27",
-]
-
-
 def _ensure_mlx_runtime(mlx_home: Path = MLX_HOME) -> None:
     """Clone the MLX repo and create its isolated Python 3.11 venv if missing."""
     if not mlx_home.exists():
@@ -204,24 +199,23 @@ def _ensure_mlx_runtime(mlx_home: Path = MLX_HOME) -> None:
 
     venv_py = _host.venv_python(mlx_home)
     uv = _host.find_uv()
-    if venv_py.is_file():
-        # Older installs were created without every package; top them up.
-        probe = subprocess.run(
-            [str(venv_py), "-c", "import skimage"], capture_output=True, check=False
-        )
-        if probe.returncode == 0 or not uv:
-            return
-        print("[setup] adding missing packages to the existing venv", flush=True)
-        subprocess.run(
-            [uv, "pip", "install", "--python", str(venv_py), *MLX_PACKAGES], check=True
-        )
-        return
-
     if not uv:
+        if venv_py.is_file():
+            print("[setup] uv not found; cannot check the Ultra detail packages", file=sys.stderr)
+            return
         raise RuntimeError("uv is required to create the Ultra detail Python 3.11 environment.")
-    print(f"[setup] creating venv in {mlx_home / '.venv'}", flush=True)
-    subprocess.run([uv, "venv", "--python", "3.11", str(mlx_home / ".venv")], check=True)
-    subprocess.run([uv, "pip", "install", "--python", str(venv_py), *MLX_PACKAGES], check=True)
+
+    if not venv_py.is_file():
+        print(f"[setup] creating venv in {mlx_home / '.venv'}", flush=True)
+        subprocess.run([uv, "venv", "--python", "3.11", str(mlx_home / ".venv")], check=True)
+
+    # The repo's own requirements file is the source of truth, so the two cannot drift.
+    # Installing is a quick no-op when everything is already present, and tops up old venvs.
+    packages = ["mlx>=0.30", "mlx-metal>=0.30", "mlx-vlm", "trimesh", "pyfqmr"]
+    requirements = mlx_home / "requirements_mlx.txt"
+    if requirements.is_file():
+        packages += ["-r", str(requirements)]
+    subprocess.run([uv, "pip", "install", "--python", str(venv_py), *packages], check=True)
 
 
 def _download_item(item: DownloadItem, hf_download: Callable[..., Any] | None = None) -> None:

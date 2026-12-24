@@ -123,3 +123,37 @@ def test_catalog_and_download_api_entries_and_remove_isolation(tmp_path, monkeyp
     assert removed_best["freed_bytes"] == 10
     assert not (root / "mlx-1024").exists()
     assert not (root / "dinov3-vith16plus").exists()
+
+
+def _fake_run(calls, probe_rc=0):
+    import subprocess
+
+    def run(cmd, **kw):
+        calls.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, probe_rc if "-c" in cmd else 0)
+
+    return run
+
+
+def test_mlx_runtime_fresh_install_includes_scikit_image(tmp_path, monkeypatch):
+    home = tmp_path / "mlx"
+    home.mkdir()
+    calls = []
+    monkeypatch.setattr(bud._host, "find_uv", lambda: "uv")
+    monkeypatch.setattr(bud.subprocess, "run", _fake_run(calls))
+    bud._ensure_mlx_runtime(home)
+    installs = [c for c in calls if c[:3] == ["uv", "pip", "install"]]
+    assert installs and any(a.startswith("scikit-image") for a in installs[0])
+
+
+def test_mlx_runtime_existing_venv_missing_skimage_is_topped_up(tmp_path, monkeypatch):
+    home = tmp_path / "mlx"
+    py = bud._host.venv_python(home)
+    py.parent.mkdir(parents=True)
+    py.write_text("")
+    calls = []
+    monkeypatch.setattr(bud._host, "find_uv", lambda: "uv")
+    monkeypatch.setattr(bud.subprocess, "run", _fake_run(calls, probe_rc=1))
+    bud._ensure_mlx_runtime(home)
+    installs = [c for c in calls if c[:3] == ["uv", "pip", "install"]]
+    assert installs and any(a.startswith("scikit-image") for a in installs[0])

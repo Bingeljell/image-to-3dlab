@@ -190,6 +190,11 @@ def confirm_install(would_you_kindly: bool, prompt_fn: Callable[[str], str] = in
     return answer in {"y", "yes"}
 
 
+MLX_PACKAGES = [
+    "mlx>=0.30", "mlx-metal>=0.30", "mlx-vlm", "trimesh", "pyfqmr", "scikit-image>=0.22,<0.27",
+]
+
+
 def _ensure_mlx_runtime(mlx_home: Path = MLX_HOME) -> None:
     """Clone the MLX repo and create its isolated Python 3.11 venv if missing."""
     if not mlx_home.exists():
@@ -198,21 +203,25 @@ def _ensure_mlx_runtime(mlx_home: Path = MLX_HOME) -> None:
         subprocess.run(["git", "clone", "--depth", "1", MLX_REPO_URL, str(mlx_home)], check=True)
 
     venv_py = _host.venv_python(mlx_home)
+    uv = _host.find_uv()
     if venv_py.is_file():
+        # Older installs were created without every package; top them up.
+        probe = subprocess.run(
+            [str(venv_py), "-c", "import skimage"], capture_output=True, check=False
+        )
+        if probe.returncode == 0 or not uv:
+            return
+        print("[setup] adding missing packages to the existing venv", flush=True)
+        subprocess.run(
+            [uv, "pip", "install", "--python", str(venv_py), *MLX_PACKAGES], check=True
+        )
         return
 
-    uv = _host.find_uv()
     if not uv:
         raise RuntimeError("uv is required to create the Ultra detail Python 3.11 environment.")
     print(f"[setup] creating venv in {mlx_home / '.venv'}", flush=True)
     subprocess.run([uv, "venv", "--python", "3.11", str(mlx_home / ".venv")], check=True)
-    subprocess.run(
-        [
-            uv, "pip", "install", "--python", str(venv_py),
-            "mlx>=0.30", "mlx-metal>=0.30", "mlx-vlm", "trimesh", "pyfqmr",
-        ],
-        check=True,
-    )
+    subprocess.run([uv, "pip", "install", "--python", str(venv_py), *MLX_PACKAGES], check=True)
 
 
 def _download_item(item: DownloadItem, hf_download: Callable[..., Any] | None = None) -> None:

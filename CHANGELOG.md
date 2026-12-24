@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Ultra detail (MLX) failed on a fresh install with `No module named 'skimage'`** (`scripts/bootstrap_ultra_detail.py`): setup now installs `scikit-image` and adds it to existing environments that lack it. (#334)
+
 ## [0.8.0] - 2026-12-23
 
 ### Added

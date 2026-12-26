@@ -1293,6 +1293,7 @@ function openCreateSheet(prefill = null) {
   openStageSheet(() => {
     closeSheet($('stage'));
     createHandle = openCreate({ stage: $('stage'), recipes, engines, presets, frontBack, pictureEngines, prefill,
+      libraryPictures: assets, onPickLibraryPicture: (asset) => useLibraryPicture(asset),
       onSourceChange: () => { libraryInputId = null; renderLibrary(); }, onStart: (plan) => startChain(plan) });
   }, { isCreate: true, hash: routeHash('create') });
 }

@@ -105,8 +105,18 @@ export function detailStates(details) {
   return Object.fromEntries([...details].map((detail) => [detail.dataset.detail, detail.open]));
 }
 
+/** Filter non-hidden Library assets that have a front picture, newest first. */
+export function libraryPictureChoices(assets = [], query = '', limit = 24) {
+  const q = String(query || '').trim().toLowerCase();
+  const seen = new Set();
+  return assets
+    .filter((a) => a && !a.hidden && a.picture && (!q || String(a.name || '').toLowerCase().includes(q)))
+    .filter((a) => { if (seen.has(a.picture)) return false; seen.add(a.picture); return true; })
+    .slice(0, limit);
+}
+
 /** Show the Create sheet over the viewer. `onStart(plan)` runs it. */
-export function openCreate({ stage, recipes, engines, presets, frontBack = null, pictureEngines = [], prefill = null, onStart, onSourceChange = null }) {
+export function openCreate({ stage, recipes, engines, presets, frontBack = null, pictureEngines = [], prefill = null, libraryPictures = [], onPickLibraryPicture = null, onStart, onSourceChange = null }) {
   const sheet = document.createElement('div');
   sheet.className = 'sheet';
   stage.appendChild(sheet);
@@ -176,11 +186,16 @@ export function openCreate({ stage, recipes, engines, presets, frontBack = null,
     const tipKey = state.have === 'idea' ? state.want : state.have === 'picture' ? 'upload' : null;
     const recipe = recipes?.goals?.[state.want];
     const quick = [['character', 'idea', 'Make a character'], ['prop', 'idea', 'Make props'], ['picture', 'idea', 'Make a picture'], ['character', 'model', 'Rig and animate my model']];
+    const libPics = state.have === 'picture' && onPickLibraryPicture ? libraryPictureChoices(libraryPictures) : [];
+    const libPicPicker = libPics.length
+      ? `<details class="adv lib-pic-picker" data-detail="libpics"${state.details.libpics ? ' open' : ''}><summary>Or pick a picture from your Library (${libPics.length})</summary>
+          <div class="lib-pic-grid">${libPics.map((a) => `<button type="button" class="lib-pic-item" data-lib-pic="${esc(a.id)}" title="${esc(a.name)}"><img src="/api/thumb?path=${encodeURIComponent(a.picture)}" alt="" loading="lazy"><span>${esc(a.name)}</span></button>`).join('')}</div></details>`
+      : '';
     const source = state.have === 'idea'
       ? `<label class="field">Describe it<textarea data-k="text" rows="3" placeholder="${state.want === 'character' ? 'A stylised orc blacksmith with short tusks, a braided beard and heavy boots' : state.want === 'picture' ? 'Concept art of an orc blacksmith at a glowing forge' : 'A weathered wooden tavern barrel with iron bands'}">${esc(state.text)}</textarea></label>
          ${recipe?.wording ? `<label class="check addline"><input type="checkbox" data-k="recipe" ${state.useRecipe ? 'checked' : ''}><span><b>We add:</b> ${esc(recipe.wording)}</span></label>` : ''}
          <div class="warnings" aria-live="polite"></div>`
-      : `<div class="drop" data-drop tabindex="0" role="button">${sourceDropContent()}</div>`;
+      : `<div class="drop" data-drop tabindex="0" role="button">${sourceDropContent()}</div>${libPicPicker}`;
     sheet.innerHTML = `<form class="sheet-card" novalidate>
       <div class="sheet-top"><h2>What should we <span>make?</span></h2><button type="button" class="ghost" data-close>Cancel</button></div>
       <div class="quick">${quick.map(([w, h, t]) => `<button type="button" class="qs${w === state.want && h === state.have ? ' on' : ''}" data-w="${w}" data-h="${h}">${t}</button>`).join('')}</div>
@@ -252,6 +267,10 @@ export function openCreate({ stage, recipes, engines, presets, frontBack = null,
     sheet.querySelectorAll('[data-want]').forEach((b) => b.onclick = () => { state.want = b.dataset.want; state.stop = null; render(); });
     sheet.querySelectorAll('[data-stop]').forEach((b) => b.onclick = () => { state.stop = state.stop === b.dataset.stop ? null : b.dataset.stop; render(); });
     sheet.querySelectorAll('.qs').forEach((b) => b.onclick = () => { state.want = b.dataset.w; state.have = b.dataset.h; setFile(null); state.stop = null; render(); });
+    sheet.querySelectorAll('[data-lib-pic]').forEach((b) => b.onclick = () => {
+      const picked = libraryPictures.find((a) => a.id === b.dataset.libPic);
+      if (picked && onPickLibraryPicture) onPickLibraryPicture(picked);
+    });
     q('[data-tips]')?.addEventListener('click', () => { state.tips = !state.tips; render(); });
     // the tips' "picture guide" link opens here, over Create, instead of on GitHub
     q('.tipsbox')?.addEventListener('click', (e) => {

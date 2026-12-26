@@ -2247,3 +2247,17 @@ def test_family_version_pills_sorts_siblings_and_marks_main_and_current():
     assert [p["label"] for p in out["pair"]] == ["v1", "v2 ★"]
     assert [p["current"] for p in out["pair"]] == [False, True]
     assert out["lone"] == []
+
+
+@needs_node
+def test_create_library_picture_choices_deduplicates_and_skips_hidden():
+    out = _run("create.js", """
+      const items = [
+        { id: '1', name: 'Knight', picture: 'images/k/k.png', hidden: false },
+        { id: '2', name: 'Knight v2', picture: 'images/k/k.png', hidden: false },
+        { id: '3', name: 'Hidden', picture: 'images/h/h.png', hidden: true },
+        { id: '4', name: 'No pic', picture: null, hidden: false },
+        { id: '5', name: 'Fox', picture: 'images/f/f.png', hidden: false },
+      ];
+      console.log(JSON.stringify(m.libraryPictureChoices(items).map(x => x.id)));""")
+    assert out == ["1", "5"]

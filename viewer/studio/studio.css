@@ -232,6 +232,11 @@ body.is-create .journey, body.is-create .side { display: none; }
 .export-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .export-summary .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .export-summary .primary { padding: 8px 14px; flex: none; }
+.lib-pic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; max-height: 240px; overflow-y: auto; padding-top: 6px; }
+.lib-pic-item { display: grid; gap: 4px; padding: 5px; border-radius: 8px; border: 1px solid var(--line); background: var(--raise); text-align: center; }
+.lib-pic-item:hover { border-color: var(--ember); }
+.lib-pic-item img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 5px; background: #120e0c; display: block; }
+.lib-pic-item span { font-size: 11px; color: var(--ash); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty-lib { grid-column: 1 / -1; padding: 48px 20px; color: var(--ash); font-size: 15px; text-align: center; border: 1px dashed var(--line-hi); border-radius: 12px; }
 
 /* viewer */

@@ -216,6 +216,18 @@ body.is-create .journey { display: none; }
 .dialog-head h2 { margin: 0; font: 700 18px/1.2 var(--f-display); }
 .dialog-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--panel); }
 .preview-stage { position: relative; height: min(64vh, 560px); min-height: 360px; width: 100%; }
+.export-dialog { width: min(560px, calc(100vw - 32px)); }
+.export-body { padding: 16px 18px 20px; display: grid; gap: 14px; overflow-y: auto; }
+.export-section { display: grid; gap: 6px; }
+.export-label { font: 600 11.5px/1.2 var(--f-num); letter-spacing: .07em; text-transform: uppercase; color: var(--ash); }
+.export-pane { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); }
+.export-pane .hint { margin: 0; }
+.export-pane .primary { width: 100%; }
+.export-foot { justify-content: space-between; }
+.export-local-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.export-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.export-summary .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.export-summary .primary { padding: 8px 14px; flex: none; }
 .empty-lib { grid-column: 1 / -1; padding: 48px 20px; color: var(--ash); font-size: 15px; text-align: center; border: 1px dashed var(--line-hi); border-radius: 12px; }
 
 /* viewer */

@@ -427,9 +427,49 @@ $('stepNextBtn').addEventListener('click', () => {
   const nextId = $('stepNextBtn').dataset.nextStep;
   if (nextId) selectWorkspaceStep(nextId);
 });
-$('journeyExport').addEventListener('click', () => {
-  const dl = $('download');
-  if (!dl.hidden) dl.click();
+$('journeyExport').addEventListener('click', () => openExportDialog());
+$('openExportBtn').addEventListener('click', () => openExportDialog());
+$('exportCloseBtn').addEventListener('click', () => $('exportDialog').close());
+$('exportDoneBtn').addEventListener('click', () => $('exportDialog').close());
+$('exportDialog').addEventListener('click', (event) => { if (event.target === $('exportDialog')) $('exportDialog').close(); });
+
+function setExportFormat(fmt) {
+  document.querySelectorAll('[data-export-fmt]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.exportFmt === fmt));
+  });
+  document.querySelectorAll('[data-export-pane]').forEach((pane) => {
+    pane.hidden = pane.dataset.exportPane !== fmt;
+  });
+}
+document.querySelectorAll('[data-export-fmt]').forEach((btn) => {
+  btn.addEventListener('click', () => setExportFormat(btn.dataset.exportFmt));
+});
+
+function openExportDialog() {
+  const dlg = $('exportDialog');
+  if (!dlg) return;
+  const currentFile = $('fileActions').dataset.file || displayModel(current);
+  if (!currentFile) return;
+  $('exportDialogSub').textContent = current ? current.name : fileName(currentFile);
+  const choices = current ? modelChoices(current) : [];
+  const wrap = $('exportModelPickerWrap');
+  if (choices.length >= 2) {
+    wrap.hidden = false;
+    $('exportModelSelect').innerHTML = choices.map((c) => `<option value="${escape(c.file)}">${escape(c.label)}</option>`).join('');
+    if (choices.some((c) => c.file === currentFile)) $('exportModelSelect').value = currentFile;
+    else {
+      $('exportModelSelect').insertAdjacentHTML('afterbegin', `<option value="${escape(currentFile)}" selected>${escape(fileName(currentFile))}</option>`);
+    }
+  } else {
+    wrap.hidden = true;
+  }
+  setExportFormat('glb');
+  if (!dlg.open) dlg.showModal();
+}
+
+$('exportModelSelect').addEventListener('change', (event) => {
+  const file = event.target.value;
+  if (file) setDownload(file);
 });
 
 // what the Skins card needs from the page (viewer/studio/skins.js)
@@ -616,7 +656,12 @@ function setDownload(file) {
   const download = $('download');
   download.hidden = !file;
   $('journeyExport').disabled = !file;
-  if (file) { download.href = url(file); download.setAttribute('download', fileName(file)); }
+  $('exportSummary').hidden = !file;
+  if (file) {
+    download.href = url(file);
+    download.setAttribute('download', fileName(file));
+    $('exportSummaryText').textContent = fileName(file);
+  }
   showModelInfo(file);
 }
 
@@ -630,18 +675,20 @@ async function showModelInfo(file) {
   $('fileCard').hidden = true;
   $('robloxResult').hidden = true;
   $('printResult').hidden = true;
-  $('printOptions').hidden = true;
   $('ultraDetailPanel').hidden = true;
   if (!file) return;
   const response = await fetch(`/api/model-info?file=${encodeURIComponent(file)}`).catch(() => null);
   const info = response?.ok ? await response.json() : null;
   if (infoFor !== file || !info) return;
   const tips = { Triangles: 'GLB files store triangles only, so there is no quad count.' };
-  stats.innerHTML = statsRows(info.stats).map(([label, value]) => {
+  const rows = statsRows(info.stats);
+  stats.innerHTML = rows.map(([label, value]) => {
     const classes = [tips[label] && 'tip-left', label === 'Textures' && 'wide'].filter(Boolean).join(' ');
     return `<div${classes ? ` class="${classes}"` : ''}${tips[label] ? ` data-tip="${escape(tips[label])}"` : ''}><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`;
   }).join('');
   stats.hidden = !info.stats;
+  const summaryBits = rows.filter(([label]) => label === 'Triangles' || label === 'File size').map(([, v]) => v);
+  if (summaryBits.length) $('exportSummaryText').textContent = summaryBits.join(' · ');
   $('revealBtn').hidden = !canReveal(location.hostname);
   $('fileCard').hidden = false;
   actions.dataset.file = info.file;
@@ -696,10 +743,6 @@ $('robloxBtn').addEventListener('click', async (event) => {
   }
 });
 
-$('printBtn').addEventListener('click', () => {
-  $('printOptions').hidden = !$('printOptions').hidden;
-});
-
 $('printGoBtn').addEventListener('click', async () => {
   const file = $('fileActions').dataset.file;
   const format = $('printFormat').value;
@@ -710,7 +753,7 @@ $('printGoBtn').addEventListener('click', async () => {
   goBtn.textContent = 'Saving…';
   const { ok, payload } = await runPrintExport({ file, format, heightMm });
   goBtn.disabled = false;
-  goBtn.textContent = 'Save';
+  goBtn.textContent = 'Save 3D print file';
   if ($('fileActions').dataset.file !== file) return;
   const lines = ok ? printExportLines(payload)
     : [{ level: 'fail', text: payload?.error || 'Could not export for 3D printing.' }];

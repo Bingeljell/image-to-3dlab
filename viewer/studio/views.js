@@ -1,7 +1,7 @@
 // Pure view-routing and Library card metadata helpers for the Studio.
 // No DOM here, so Node tests import this exact file.
 
-import { doneCount, engineOf, linkedAssetId, nextStep, statusText, stepCount, stepState, STEPS } from './library.js';
+import { engineOf, linkedAssetId, nextStep, statusText, stepCount, stepState, STEPS } from './library.js';
 import { canSkin } from './skins.js';
 
 const STEP_WHY = {
@@ -123,8 +123,9 @@ export function routeHash(view, assetId = null) {
 
 /** Plain-language badge, tone and metadata for a Library grid card. */
 export function libraryCardMeta(asset) {
-  const done = doneCount(asset);
-  const total = stepCount(asset);
+  const core = journeySteps(asset).filter((s) => !s.optional);
+  const done = core.filter((s) => s.state === 'done').length;
+  const total = core.length;
   const status = statusText(asset);
   const isDone = done >= total;
   const tone = isDone ? 'done' : asset.model || asset.finished || asset.rigged ? 'in-progress' : 'picture';

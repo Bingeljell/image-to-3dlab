@@ -2131,10 +2131,10 @@ def test_library_card_meta_summarises_progress_and_tone():
     out = _run("views.js", f"""
       const a = [...{json.dumps([KNIGHT, FOX, SHEET])}, {{ ...{json.dumps(FOX)}, model: 'm.glb', stage: 'model' }}];
       console.log(JSON.stringify(a.map(m.libraryCardMeta)));""")
-    assert out[0]["tone"] == "done" and out[0]["stepSummary"] == "5 of 5 steps"
-    assert out[1]["tone"] == "picture" and out[1]["stepSummary"] == "1 of 5 steps"
+    assert out[0]["tone"] == "done" and out[0]["stepSummary"] == "6 of 6 steps"
+    assert out[1]["tone"] == "picture" and out[1]["stepSummary"] == "1 of 6 steps"
     assert out[2]["tone"] == "done" and out[2]["stepSummary"] == "1 prop"
-    assert out[3]["tone"] == "in-progress"
+    assert out[3]["tone"] == "in-progress" and out[3]["stepSummary"] == "3 of 6 steps"
     css = (REPO / "viewer" / "studio" / "studio.css").read_text(encoding="utf-8")
     assert ".status-dot.in-progress" in css and ".status-dot.progress" not in css
 

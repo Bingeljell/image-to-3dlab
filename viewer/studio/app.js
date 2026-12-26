@@ -152,7 +152,7 @@ const url = (relative) => servedUrl(base, relative);
 const fileName = (relative) => relative?.split('/').pop() ?? '';
 
 function assetButton(asset, { sub = false } = {}) {
-  const pips = STEPS.slice(0, stepCount(asset)).map((step) => `<i class="${stepDone(asset, step.id) ? 'done' : ''}"></i>`).join('');
+  const pips = journeySteps(asset).filter((s) => !s.optional).map((s) => `<i class="${s.state === 'done' ? 'done' : ''}"></i>`).join('');
   // a small server-made copy, not the full picture (often a megabyte each); a model with no
   // picture gets one rendered in the browser, so the row is not just the logo
   const thumb = asset.picture

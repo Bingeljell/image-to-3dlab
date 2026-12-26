@@ -2107,3 +2107,30 @@ def test_a_plan_s_rig_settings_travel_to_the_server():
 def test_the_rig_card_has_a_bone_names_choice():
     source = (REPO / "viewer" / "studio" / "steps.js").read_text(encoding="utf-8")
     assert 'data-k="bonenames"' in source and '<option value="unity">Unity Humanoid</option>' in source
+
+
+@needs_node
+def test_studio_views_parse_and_format_hash_routes():
+    out = _run("views.js", """
+      console.log(JSON.stringify({
+        lib: m.parseRoute('#library'),
+        create: m.parseRoute('#create'),
+        asset: m.parseRoute('#asset=abc123def456'),
+        empty: m.parseRoute(''),
+        hashes: [m.routeHash('library'), m.routeHash('create'), m.routeHash('workspace', 'abc123')],
+      }));""")
+    assert out["lib"] == {"view": "library", "assetId": None}
+    assert out["create"] == {"view": "create", "assetId": None}
+    assert out["asset"] == {"view": "workspace", "assetId": "abc123def456"}
+    assert out["empty"] == {"view": None, "assetId": None}
+    assert out["hashes"] == ["#library", "#create", "#asset=abc123"]
+
+
+@needs_node
+def test_library_card_meta_summarises_progress_and_tone():
+    out = _run("views.js", f"""
+      const a = {json.dumps([KNIGHT, FOX, SHEET])};
+      console.log(JSON.stringify(a.map(m.libraryCardMeta)));""")
+    assert out[0]["tone"] == "done" and out[0]["stepSummary"] == "5 of 5 steps"
+    assert out[1]["tone"] == "picture" and out[1]["stepSummary"] == "1 of 5 steps"
+    assert out[2]["tone"] == "done" and out[2]["stepSummary"] == "1 prop"

@@ -20,11 +20,28 @@ import { modelChoices, activeChoice } from './model-switch.js';
 import { thumbFile, createThumbCache, createThumbQueue } from './model-thumbs.js';
 import { createThumbnailRenderer } from './model-thumb-renderer.js';
 import { printExportLines, runPrintExport, fetchUltraDetailStatus, startUltraDetail, startUltraBake, startUltraVertexPaint, pollUltraDetail, renderUltraDetailHint, renderUltraDetailBadge } from './ultra_detail.js';
+import { parseRoute, routeHash, libraryCardMeta } from './views.js';
 
 const $ = (id) => document.getElementById(id);
 const LOGO = './studio/mark.svg';
 installTooltips();
-const libraryRoot = document.querySelector('.lib');
+const libraryRoot = $('libraryView');
+let activeView = 'library';
+let activeCreate = false;
+
+function setView(view, { hash = null, isCreate = false } = {}) {
+  activeView = view;
+  activeCreate = isCreate;
+  document.body.dataset.view = view;
+  $('libraryView').hidden = view !== 'library';
+  $('workspaceView').hidden = view !== 'workspace';
+  $('navLibrary').setAttribute('aria-current', view === 'library' ? 'page' : 'false');
+  $('navCreate').setAttribute('aria-current', view === 'workspace' && isCreate ? 'page' : 'false');
+  if (hash && location.hash !== hash) history.replaceState(null, '', hash);
+  if (view === 'workspace') {
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  }
+}
 
 // Rows with no picture get a thumbnail rendered from their model: one at a time, only when
 // the row is on screen, cached afterwards. A hidden tab renders nothing.
@@ -57,7 +74,7 @@ function watchThumb(image, asset) {
         thumbObserver.unobserve(entry.target);
         thumbQueue.enqueue(thumbItems.get(entry.target));
       }
-    }, { root: libraryRoot.querySelector('.scroll'), rootMargin: '120px' });
+    }, { root: libraryRoot, rootMargin: '120px' });
   }
   thumbItems.set(image, item);
   thumbObserver.observe(image);
@@ -118,11 +135,23 @@ function assetButton(asset, { sub = false } = {}) {
     ? `<img src="/api/thumb?path=${encodeURIComponent(asset.picture)}" alt="" loading="lazy">`
     : `<img class="mark" data-thumb-id="${escape(asset.id)}" src="${LOGO}" alt="">`;
   const when = new Date(asset.updated * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  const name = sub ? `v${asset.version} · ${statusText(asset)}` : asset.name;
-  const madeWith = asset.made_with ? ` · made with ${escape(asset.made_with)}` : '';
-  return `<button class="asset${sub ? ' sub' : ''}${asset.hidden ? ' is-hidden' : ''}" data-id="${escape(asset.id)}" title="${escape(when)}" aria-current="${libraryRowSelection(asset, { current, inputId: libraryInputId, viewingMaking })}">
+  const shortDate = new Date(asset.updated * 1000).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+  if (sub) {
+    const name = `v${asset.version} · ${statusText(asset)}`;
+    return `<button class="asset sub${asset.hidden ? ' is-hidden' : ''}" data-id="${escape(asset.id)}" title="${escape(when)}" aria-current="${libraryRowSelection(asset, { current, inputId: libraryInputId, viewingMaking })}">
       <span class="thumb">${thumb}</span>
-      <span style="min-width:0"><span class="nm">${asset.main ? '<b class="star" title="Main version">★</b> ' : ''}${escape(name)}</span><span class="st"><span class="pips" aria-hidden="true">${pips}</span>${sub ? escape(when) : escape(statusText(asset))}${madeWith}</span></span>
+      <span style="min-width:0"><span class="nm">${asset.main ? '<b class="star" title="Main version">★</b> ' : ''}${escape(name)}</span><span class="meta">${escape(shortDate)}</span></span>
+    </button>`;
+  }
+  const meta = libraryCardMeta(asset);
+  const metaParts = [meta.stepSummary, meta.engine, shortDate].filter(Boolean).join(' · ');
+  return `<button class="asset${asset.hidden ? ' is-hidden' : ''}" data-id="${escape(asset.id)}" title="${escape(when)}" aria-current="${libraryRowSelection(asset, { current, inputId: libraryInputId, viewingMaking })}">
+      <span class="thumb">${thumb}</span>
+      <span class="card-body">
+        <span class="nm">${asset.main ? '<b class="star" title="Main version">★</b> ' : ''}${escape(asset.name)}</span>
+        <span class="card-meta"><span class="pips" aria-hidden="true">${pips}</span><span>${escape(metaParts)}</span></span>
+        <span class="card-status"><span class="status-dot ${meta.tone}" aria-hidden="true"></span>${escape(meta.status)}</span>
+      </span>
     </button>`;
 }
 
@@ -138,13 +167,13 @@ function renderLibrary() {
   renderEngineChoices();
   const { rows: list, more, hiddenCount } = visibleFamilies(assets, { filter, query, showHidden, limit, stage: stageFilter, engine: engineFilter, starred: starredOnly, sort: sortBy });
   $('assetList').innerHTML = makingRow() + (list.length ? list.map(({ key, shown, members }) => {
-    if (members.length < 2) return `<li>${assetButton(shown)}</li>`;
+    if (members.length < 2) return `<li class="asset-card${shown.hidden ? ' is-hidden' : ''}">${assetButton(shown)}</li>`;
     const open = libraryFamilyOpen(members, { key, openFamilies, current, inputId: libraryInputId });
-    return `<li class="family">${assetButton(shown)}
-      <button type="button" class="vers" data-family="${escape(key)}" aria-expanded="${open}">${members.length} versions <span aria-hidden="true">${open ? '▾' : '▸'}</span></button>
+    return `<li class="asset-card family${shown.hidden ? ' is-hidden' : ''}">${assetButton(shown)}
+      <button type="button" class="vers" data-family="${escape(key)}" aria-expanded="${open}"><span>${members.length} versions</span><span aria-hidden="true">${open ? '▾' : '▸'}</span></button>
       ${open ? `<ul class="versions">${members.map((m) => `<li>${assetButton(m, { sub: true })}</li>`).join('')}</ul>` : ''}</li>`;
-  }).join('') : `<li class="empty-lib">${assets.length ? 'Nothing matches.' : 'No assets yet. Press + Create to make your first.'}</li>`)
-    + (more ? `<li><button class="ghost more" id="showMore">Show ${Math.min(more, 30)} more of ${more}</button></li>` : '');
+  }).join('') : `<li class="empty-lib">${assets.length ? 'Nothing matches your filters.' : 'No assets yet. Click + Create to make your first character or prop.'}</li>`)
+    + (more ? `<li class="grid-span"><button class="ghost more" id="showMore">Show ${Math.min(more, 30)} more of ${more}</button></li>` : '');
   thumbObserver?.disconnect();   // every row is a new node, so old observations are stale
   $('assetList').querySelectorAll('[data-thumb-id]').forEach((image) => {
     const asset = assets.find((a) => a.id === image.dataset.thumbId);
@@ -661,6 +690,7 @@ function show(asset, { keepCamera = false } = {}) {
   viewingSkin = null;
   if (!sameAsset) $('ultraDetailPanel').open = Boolean(activeUltraDetailJob);
   $('progress').hidden = true;
+  if (asset) setView('workspace', { hash: routeHash('workspace', asset.id) });
   renderLibrary();
   $('vTitle').textContent = asset?.name ?? '';
   $('vTitle').classList.toggle('long', (asset?.name ?? '').length > 60);
@@ -843,10 +873,25 @@ async function loadTools() {
 
 // ------------------------------------------------------------------ Create
 function openCreateSheet(prefill = null) {
+  setView('workspace', { hash: routeHash('create'), isCreate: true });
   closeSheet($('stage'));
   createHandle = openCreate({ stage: $('stage'), recipes, engines, presets, frontBack, pictureEngines, prefill,
     onSourceChange: () => { libraryInputId = null; renderLibrary(); }, onStart: (plan) => startChain(plan) });
 }
+
+function showLibraryView() {
+  closeSheet($('stage'));
+  setView('library', { hash: routeHash('library') });
+  renderLibrary();
+}
+
+$('navLibrary').addEventListener('click', () => showLibraryView());
+$('brandLink').addEventListener('click', (event) => { event.preventDefault(); showLibraryView(); });
+$('backToLibrary').addEventListener('click', () => showLibraryView());
+$('navCreate').addEventListener('click', () => {
+  if (making && !making.failed && !making.finished) { showMaking(); return; }
+  openCreateSheet();
+});
 
 async function useLibraryPicture(asset) {
   return libraryPictureLoader.load(asset);
@@ -865,15 +910,16 @@ function makingRow() {
   const pips = making.plan.steps.map((s) => `<i class="${making.done.includes(s) ? 'done' : s === making.current && !making.cancelled ? (making.failed ? 'stop' : 'run') : ''}"></i>`).join('');
   const thumb = making.made.picture ? `<img src="${url(making.made.picture)}" alt="">` : `<img class="mark glow" src="${LOGO}" alt="">`;
   const status = making.cancelled ? 'Cancelled' : making.failed ? stoppedLine(making.current) : making.finished ? 'Done' : `${STEP_LABELS[making.current] || 'Starting'}… step ${Math.min(done + 1, n)} of ${n}`;
-  return `<li><button class="asset making" data-making aria-current="${viewingMaking}">
+  return `<li class="asset-card"><button class="asset making" data-making aria-current="${viewingMaking}">
     <span class="thumb">${thumb}</span>
-    <span style="min-width:0"><span class="nm">${escape(making.title)}</span><span class="st"><span class="pips" aria-hidden="true">${pips}</span>${escape(status)}</span></span>
+    <span class="card-body"><span class="nm">${escape(making.title)}</span><span class="card-meta"><span class="pips" aria-hidden="true">${pips}</span></span><span class="card-status"><span class="status-dot progress" aria-hidden="true"></span>${escape(status)}</span></span>
   </button></li>`;
 }
 
 /** The viewer, Steps and Library while Create is making something. */
 function showMaking() {
   if (!making) return;
+  setView('workspace');
   closeSheet($('stage'));
   viewingMaking = true;
   renderModelSwitch(null);
@@ -1073,7 +1119,7 @@ async function runningChain() {
   catch { return null; }  // an older server without runs: nothing to resume
 }
 
-// open on a run still going, else on Create; the Library beside it holds the recent work
+// open on a run still going, else the hashed route, else Library (or Create when empty)
 async function boot() {
   usageNotice(() => openAbout($('stage')));   // also sends the daily count, unless sharing is off
   await loadTools();
@@ -1081,7 +1127,12 @@ async function boot() {
   const running = await runningChain();
   if (openingView(running) === 'running') {
     if (!making) startChain({ steps: running.steps, description: running.title, firstMove: running.first_move, want: running.want }, running.id);
-  } else if (!showLinked()) openCreateSheet();
+    return;
+  }
+  const route = parseRoute(location.hash);
+  if (route.view === 'workspace' && route.assetId && showLinked()) return;
+  if (route.view === 'create' || !assets.length) { openCreateSheet(); return; }
+  showLibraryView();
 }
 
 // an agent's "open in the studio" link: studio.html#asset=<id>
@@ -1093,7 +1144,10 @@ function showLinked() {
   return true;
 }
 window.addEventListener('hashchange', async () => {
-  if (linkedAssetId(location.hash) && !assets.some((a) => a.id === linkedAssetId(location.hash))) await refreshAssets();
+  const route = parseRoute(location.hash);
+  if (route.view === 'library') { showLibraryView(); return; }
+  if (route.view === 'create') { openCreateSheet(); return; }
+  if (route.assetId && !assets.some((a) => a.id === route.assetId)) await refreshAssets();
   showLinked();
 });
 
@@ -1135,6 +1189,7 @@ let openedUrl = null;
 
 function openFile(file) {
   if (!file) return;
+  setView('workspace');
   closeSheet($('stage'));
   current = null;
   viewingMaking = false;
@@ -1171,12 +1226,12 @@ window.addEventListener('drop', (event) => {
   openFile(event.dataTransfer?.files?.[0]);
 });
 
-$('guideBtn').addEventListener('click', () => openGuide($('stage')));
-$('activityBtn').addEventListener('click', () => openActivity($('stage')));
-$('addonsBtn').addEventListener('click', () => openAddons($('stage')));
-$('newsBtn').addEventListener('click', () => openNews($('stage'), $('newsBtn')));
+$('guideBtn').addEventListener('click', () => { setView('workspace'); openGuide($('stage')); });
+$('activityBtn').addEventListener('click', () => { setView('workspace'); openActivity($('stage')); });
+$('addonsBtn').addEventListener('click', () => { setView('workspace'); openAddons($('stage')); });
+$('newsBtn').addEventListener('click', () => { setView('workspace'); openNews($('stage'), $('newsBtn')); });
 refreshNews($('newsBtn'));   // the count only: the list opens when the person asks
-$('aboutBtn').addEventListener('click', () => openAbout($('stage')));
-$('reportBtn').addEventListener('click', () => openReport($('stage')));
+$('aboutBtn').addEventListener('click', () => { setView('workspace'); openAbout($('stage')); });
+$('reportBtn').addEventListener('click', () => { setView('workspace'); openReport($('stage')); });
 
 boot();

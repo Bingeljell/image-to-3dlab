@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Studio: full-page Library card grid and hash navigation** (`viewer/studio.html`, `viewer/studio/views.js`, `viewer/studio/app.js`, `viewer/studio/studio.css`): moves the Library out of the narrow sidebar into a full-page responsive card grid with `Library` / `Create` top navigation and `#library` / `#create` / `#asset=<id>` routing.
+
 ## [0.8.0] - 2026-12-23
 
 ### Added

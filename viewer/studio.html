@@ -8,9 +8,13 @@
 <link rel="icon" href="./studio/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./studio/studio.css">
 </head>
-<body>
+<body data-view="library">
 <header class="bar">
-  <a class="brand" href="./studio.html" aria-label="AssetFurnace"><img src="./studio/mark.svg" alt=""><b>Asset<span>Furnace</span></b></a>
+  <a class="brand" href="./studio.html#library" id="brandLink" aria-label="AssetFurnace"><img src="./studio/mark.svg" alt=""><b>Asset<span>Furnace</span></b></a>
+  <nav class="bar-nav" aria-label="Studio views">
+    <button type="button" class="nav-tab" id="navLibrary" aria-current="page">Library</button>
+    <button type="button" class="nav-tab" id="navCreate">Create</button>
+  </nav>
   <span class="spacer"></span>
   <button class="ghost tip-left" id="openBtn" data-tip="Look at a GLB from your computer, or drop one anywhere. Nothing is copied or saved.">Open GLB</button>
   <input type="file" id="openFile" accept=".glb" hidden>
@@ -23,35 +27,44 @@
   <a class="ghost tip-left" href="./setup.html" data-tip="What's installed, how much disk it uses, and what you can add.">Setup</a>
 </header>
 
-<div class="studio">
-  <aside class="col lib" aria-label="Your assets">
-    <div class="lib-head">
-      <button class="primary tip-up" id="createBtn" data-tip="Describe what you want, drop a picture, or bring a GLB. AssetFurnace runs the steps for you.">+ Create</button>
-      <div class="lib-controls" id="libControls" hidden inert>
-        <input type="search" id="search" placeholder="Search your assets" aria-label="Search your assets" autocomplete="off">
-        <div class="seg" role="group" aria-label="Filter">
-          <button aria-pressed="true" data-filter="all">All</button>
-          <button aria-pressed="false" data-filter="characters">Characters</button>
-          <button aria-pressed="false" data-filter="props">Props</button>
-        </div>
-        <div class="lib-filters">
-          <select id="stageFilter" aria-label="Show assets at this step">
-            <option value="all">Any step</option><option value="picture">Picture</option><option value="model">3D model</option>
-            <option value="finished">Finished</option><option value="rigged">Rigged</option><option value="animated">Animated</option></select>
-          <select id="engineFilter" aria-label="Show assets made by this engine"><option value="all">Any engine</option></select>
-          <select id="sortBy" aria-label="Sort"><option value="newest">Newest</option><option value="name">Name</option></select>
-          <label class="check small"><input type="checkbox" id="starredOnly"> <span>★ Main only</span></label>
-        </div>
+<section class="lib library-view" id="libraryView" aria-label="Your assets">
+  <div class="library-inner">
+    <div class="library-titlebar">
+      <div>
+        <h1>Library</h1>
+        <p class="library-count" id="libFoot"></p>
       </div>
-      <div class="lib-load" id="libLoad" role="status" aria-live="polite"><span class="loader" aria-hidden="true"></span><span>Loading your assets…</span></div>
+      <button class="primary tip-left" id="createBtn" data-tip="Describe what you want, drop a picture, or bring a GLB. AssetFurnace runs the steps for you.">+ Create</button>
     </div>
-    <div class="scroll"><ul class="assets" id="assetList" aria-live="polite"></ul></div>
-    <div class="lib-foot"><span id="libFoot"></span>
-      <label class="hidden-toggle" data-tip="Hidden assets stay on disk; this shows them again." hidden><input type="checkbox" id="showHidden"> <span id="hiddenLabel"></span></label></div>
-  </aside>
+    <div class="lib-controls library-toolbar" id="libControls" hidden inert>
+      <input type="search" id="search" placeholder="Search your assets" aria-label="Search your assets" autocomplete="off">
+      <div class="seg" role="group" aria-label="Filter">
+        <button aria-pressed="true" data-filter="all">All</button>
+        <button aria-pressed="false" data-filter="characters">Characters</button>
+        <button aria-pressed="false" data-filter="props">Props</button>
+      </div>
+      <div class="lib-filters">
+        <select id="stageFilter" aria-label="Show assets at this step">
+          <option value="all">Any step</option><option value="picture">Picture</option><option value="model">3D model</option>
+          <option value="finished">Finished</option><option value="rigged">Rigged</option><option value="animated">Animated</option></select>
+        <select id="engineFilter" aria-label="Show assets made by this engine"><option value="all">Any engine</option></select>
+        <select id="sortBy" aria-label="Sort"><option value="newest">Newest</option><option value="name">Name</option></select>
+        <label class="check small"><input type="checkbox" id="starredOnly"> <span>★ Main only</span></label>
+        <label class="hidden-toggle check small" data-tip="Hidden assets stay on disk; this shows them again." hidden><input type="checkbox" id="showHidden"> <span id="hiddenLabel"></span></label>
+      </div>
+    </div>
+    <div class="lib-load" id="libLoad" role="status" aria-live="polite"><span class="loader" aria-hidden="true"></span><span>Loading your assets…</span></div>
+    <ul class="assets library-grid" id="assetList" aria-live="polite"></ul>
+  </div>
+</section>
 
+<div class="studio" id="workspaceView" hidden>
   <main class="col stage" id="stage" aria-label="3D viewer">
-    <div class="hud tl"><div class="title" id="vTitle"></div><div class="meta" id="vMeta"></div>
+    <div class="hud tl">
+      <div class="hud-top-row">
+        <button type="button" class="ghost small back-lib-btn" id="backToLibrary">← Library</button>
+        <div><div class="title" id="vTitle"></div><div class="meta" id="vMeta"></div></div>
+      </div>
       <div class="model-switch" id="modelSwitch" role="group" aria-label="Which model to show" hidden></div></div>
     <div class="progress" id="progress" hidden aria-live="polite"></div>
   </main>

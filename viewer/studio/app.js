@@ -1150,7 +1150,7 @@ function show(asset, { keepCamera = false, keepStep = false } = {}) {
     else if (asset.picture) {
       const inRun = making && !making.finished && !making.failed && making.made?.picture === asset.picture;
       viewer.showImage(fresh(asset.picture), inRun ? 'Being made into 3D now. Its progress is above.'
-        : 'A picture so far. Make it 3D from the Steps panel.', freshBack(asset), undefined, freshSides(asset));
+        : 'A picture so far. Click 3D shape on the left to build it.', freshBack(asset), undefined, freshSides(asset));
     }
     else viewer.showEmpty('Nothing to show for this asset yet.');
   }

@@ -2330,3 +2330,15 @@ def test_build_model_form_sends_back_image_only_for_pixal3d():
     assert out["pixPaintBack"] is True
     assert out["trellisBack"] is False
     assert out["pixPaintSettings"]["paint_from"] == "output/fox/fox.shape.bin"
+
+
+def test_clay_view_resets_when_leaving_3d_shape_or_reopening():
+    app = (REPO / "viewer" / "studio" / "app.js").read_text(encoding="utf-8")
+    show_fn = app.split("function show(asset")[1].split("function closeLibraryPreview")[0]
+    show_step_fn = app.split("function showStep(asset, stepId)")[1].split("function updateExportHints")[0]
+    open_fn = app.split("function openFile(file)")[1].split("if (!isModelFile")[0]
+    anim_branch = app.split("if (stepId === 'animated'")[1].split("const file = stepFile")[0]
+    assert "viewer.setTool('clay', activeStep === 'model')" in show_fn
+    assert "viewer.setTool('clay', false)" in show_step_fn
+    assert "viewer.setTool('clay', false)" in open_fn
+    assert "viewer.setTool('clay', false)" in anim_branch

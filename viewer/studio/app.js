@@ -433,6 +433,8 @@ function selectWorkspaceStep(stepId) {
   if (stepId === 'animated' && current.kind === 'character' && current.clips.length) {
     viewingStep = null;
     viewingSkin = null;
+    viewer.setTool('bones', false);
+    viewer.setTool('clay', false);
     viewer.setFacing(current.facing);
     const prefer = [playNext, 'idle', 'walk'].map((name) => current.clips.findIndex((c) => c.name === name)).find((i) => i >= 0);
     viewer.setClips(current.clips.map((c) => ({ name: c.name.replace(/_/g, ' '), url: url(c.file), file: c.file })), { restUrl: url(current.rigged), index: prefer ?? 0, keepCamera });
@@ -527,6 +529,8 @@ const skinCtx = {
     viewingSkin = skin.id;
     viewingStep = null;
     viewingPictures = false;
+    viewer.setTool('clay', false);
+    viewer.setTool('bones', false);
     if (asset.rigged && asset.clips.length) {
       // a character: its rest pose and every move, each wearing the skin (made once, then kept)
       const dress = async (file) => (await (await fetch(`/api/skins/${skin.id}/dressed?file=${encodeURIComponent(file)}`)).json()).file;
@@ -693,6 +697,8 @@ function showStep(asset, stepId) {
   if (!file || file === displayModel(asset) || viewingStep === stepId) { show(asset, { keepCamera }); return; }
   viewingStep = stepId;
   viewingPictures = false;
+  viewer.setTool('clay', false);
+  viewer.setTool('bones', stepId === 'rigged');
   viewer.setFacing(null);
   viewer.setClips([]);
   const label = STEPS.find((step) => step.id === stepId)?.label
@@ -1115,6 +1121,8 @@ function show(asset, { keepCamera = false, keepStep = false } = {}) {
   viewingStep = null;
   viewingSkin = null;
   if (!sameAsset || !keepStep) activeStep = defaultActiveStep(asset);
+  viewer.setTool('clay', activeStep === 'model');
+  viewer.setTool('bones', activeStep === 'rigged');
   if (!sameAsset) $('ultraDetailPanel').open = Boolean(activeUltraDetailJob);
   $('progress').hidden = true;
   if (asset) setView('workspace', { hash: routeHash('workspace', asset.id) });
@@ -1370,6 +1378,8 @@ function openCreateSheet(prefill = null) {
 function showLibraryView() {
   stopCompare();
   clearPictureOverlay();
+  viewer.setTool('clay', false);
+  viewer.setTool('bones', false);
   $('originalInset').hidden = true;
   $('originalToggle').setAttribute('aria-pressed', 'false');
   closeSheet($('stage'));
@@ -1695,6 +1705,8 @@ function openFile(file) {
   if (!file) return;
   stopCompare();
   clearPictureOverlay();
+  viewer.setTool('clay', false);
+  viewer.setTool('bones', false);
   $('originalInset').hidden = true;
   $('originalToggle').setAttribute('aria-pressed', 'false');
   setView('workspace');

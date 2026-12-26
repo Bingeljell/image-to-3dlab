@@ -198,21 +198,24 @@ def _ensure_mlx_runtime(mlx_home: Path = MLX_HOME) -> None:
         subprocess.run(["git", "clone", "--depth", "1", MLX_REPO_URL, str(mlx_home)], check=True)
 
     venv_py = _host.venv_python(mlx_home)
-    if venv_py.is_file():
-        return
-
     uv = _host.find_uv()
     if not uv:
+        if venv_py.is_file():
+            print("[setup] uv not found; cannot check the Ultra detail packages", file=sys.stderr)
+            return
         raise RuntimeError("uv is required to create the Ultra detail Python 3.11 environment.")
-    print(f"[setup] creating venv in {mlx_home / '.venv'}", flush=True)
-    subprocess.run([uv, "venv", "--python", "3.11", str(mlx_home / ".venv")], check=True)
-    subprocess.run(
-        [
-            uv, "pip", "install", "--python", str(venv_py),
-            "mlx>=0.30", "mlx-metal>=0.30", "mlx-vlm", "trimesh", "pyfqmr",
-        ],
-        check=True,
-    )
+
+    if not venv_py.is_file():
+        print(f"[setup] creating venv in {mlx_home / '.venv'}", flush=True)
+        subprocess.run([uv, "venv", "--python", "3.11", str(mlx_home / ".venv")], check=True)
+
+    # The repo's own requirements file is the source of truth, so the two cannot drift.
+    # Installing is a quick no-op when everything is already present, and tops up old venvs.
+    packages = ["mlx>=0.30", "mlx-metal>=0.30", "mlx-vlm", "trimesh", "pyfqmr"]
+    requirements = mlx_home / "requirements_mlx.txt"
+    if requirements.is_file():
+        packages += ["-r", str(requirements)]
+    subprocess.run([uv, "pip", "install", "--python", str(venv_py), *packages], check=True)
 
 
 def _download_item(item: DownloadItem, hf_download: Callable[..., Any] | None = None) -> None:

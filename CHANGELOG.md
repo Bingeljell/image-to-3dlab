@@ -60,6 +60,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Studio: return to Library when closing sheets and give Create full width** (`viewer/studio/app.js`, `viewer/studio/studio.css`): closing `Create`, `News`, `Activity`, `Add-ons`, `How to use`, `About`, or `Report a bug` opened from the Library now returns cleanly to the Library instead of an empty workspace, and `Create` hides both side rails.
 - **Studio: polish Library filter bar, compare badges, and source-picture placement** (`viewer/studio.html`, `viewer/studio/studio.css`): removes stale sidebar filter rules so Library filters lay out inline, pins source picture thumbnails to the upper-left so they never overlap animation playback or overlay controls, centers split-screen compare labels clear of the top gizmo, and aligns wide rows in the Export stats grid.
 
+## [0.8.1] - 2026-12-26
+
+### Fixed
+- **Ultra detail (MLX) failed on a fresh install with `No module named 'skimage'`**: setup now installs everything the MLX code asks for. If you installed Ultra detail on a Mac with 0.8.0, open Setup & Status and run its setup again; the weights are kept. (#335, thanks @ducnt3; reported by @pcampbell83 in #334)
+
 ## [0.8.0] - 2026-12-23
 
 ### Added

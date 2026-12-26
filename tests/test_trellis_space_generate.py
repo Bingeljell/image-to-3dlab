@@ -983,3 +983,17 @@ def test_shape_bundle_loads_with_weights_only_and_decodes_under_no_grad():
         src = (Path(__file__).resolve().parent.parent / "scripts" / name).read_text(encoding="utf-8")
         assert 'torch.load(shape_path, map_location="cpu", weights_only=True)' in src, name
         assert "with torch.no_grad():\n        mesh = pipeline.decode_shape_slat(shape_slat, res)[0]" in src, name
+
+
+def test_shape_only_and_paint_enforce_cutout_and_write_provenance(tmp_path):
+    from PIL import Image
+
+    opaque = tmp_path / "opaque.png"
+    Image.new("RGB", (16, 16), (120, 80, 40)).save(opaque)
+    with pytest.raises(SystemExit, match="transparent alpha"):
+        gen._require_cutout_rgba(opaque, allow_uncut=False)
+    src = (Path(__file__).resolve().parent.parent / "scripts" / "trellis_space_generate.py").read_text(encoding="utf-8")
+    shape_fn = src.split("def generate_shape_only(")[1].split("def generate_paint_from_shape(")[0]
+    paint_fn = src.split("def generate_paint_from_shape(")[1].split("def main(")[0]
+    assert "_require_cutout_rgba(" in shape_fn and "_write_records(" in shape_fn
+    assert "_require_cutout_rgba(" in paint_fn and "_write_records(" in paint_fn

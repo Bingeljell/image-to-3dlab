@@ -921,23 +921,8 @@ def generate_from_latents(
     return manifest
 
 
-def generate(
-    image_path: Path,
-    output_path: Path,
-    vendor_root: Path,
-    *,
-    seed: int,
-    sparse_attn_backend: str,
-    allow_uncut: bool = False,
-    matted_with: str | None = None,
-    save_latents: bool,
-    save_decode: bool,
-    pre_cap: int,
-    resolution: str = DEMO_PARAMS["resolution"],
-    decimation_target: int = DEMO_PARAMS["decimation_target"],
-    texture_size: int = DEMO_PARAMS["texture_size"],
-) -> dict[str, Any]:
-    """Run the full clean-port pipeline on MPS and export a GLB. Returns the manifest dict."""
+def _require_cutout_rgba(image_path: Path, *, allow_uncut: bool = False):
+    """Open `image_path` and verify it has a transparent cut-out foreground."""
     from PIL import Image
 
     raw_image = Image.open(image_path)
@@ -957,6 +942,27 @@ def generate(
         border = border_opaque_fraction(np.array(raw_image)[..., 3])
         if border > BORDER_OPAQUE_LIMIT:
             raise SystemExit(uncut_foreground_message(image_path, border))
+    return raw_image
+
+
+def generate(
+    image_path: Path,
+    output_path: Path,
+    vendor_root: Path,
+    *,
+    seed: int,
+    sparse_attn_backend: str,
+    allow_uncut: bool = False,
+    matted_with: str | None = None,
+    save_latents: bool,
+    save_decode: bool,
+    pre_cap: int,
+    resolution: str = DEMO_PARAMS["resolution"],
+    decimation_target: int = DEMO_PARAMS["decimation_target"],
+    texture_size: int = DEMO_PARAMS["texture_size"],
+) -> dict[str, Any]:
+    """Run the full clean-port pipeline on MPS and export a GLB. Returns the manifest dict."""
+    raw_image = _require_cutout_rgba(image_path, allow_uncut=allow_uncut)
     load_rembg = False
 
     pipeline_type = pipeline_type_for_resolution(resolution)
@@ -1202,14 +1208,13 @@ def generate_shape_only(
 ) -> dict[str, Any]:
     """Run TRELLIS stages 1-2 only: grey GLB + `<out>_shape.pt` cache for later Paint."""
     import torch
-    from PIL import Image
 
+    raw_image = _require_cutout_rgba(image_path, allow_uncut=allow_uncut)
     started = time.time()
     pipeline = load_pipeline(vendor_root, sparse_attn_backend, load_rembg=False)
     load_seconds = time.time() - started
     pipeline_type = pipeline_type_for_resolution(resolution)
-    with Image.open(image_path) as opened:
-        image = pipeline.preprocess_image(opened.convert("RGBA"))
+    image = pipeline.preprocess_image(raw_image.convert("RGBA"))
     run_started = time.time()
     shape_slat, res = sample_shape_only_without_decode(
         pipeline, image,
@@ -1253,7 +1258,7 @@ def generate_shape_only(
         },
         load_rembg=False, sparse_attn_backend=sparse_attn_backend, matte_model=matted_with,
     )
-    output_path.with_suffix(".json").write_text(json.dumps(manifest, indent=2) + "\n")
+    _write_records(manifest, image=image_path, output_path=output_path, vendor_root=vendor_root)
     return manifest
 
 
@@ -1267,14 +1272,16 @@ def generate_paint_from_shape(
     sparse_attn_backend: str,
     save_decode: bool,
     pre_cap: int,
+    matted_with: str | None = None,
+    allow_uncut: bool = False,
     decimation_target: int = DEMO_PARAMS["decimation_target"],
     texture_size: int = DEMO_PARAMS["texture_size"],
 ) -> dict[str, Any]:
     """Run TRELLIS stage 3 (Paint) + decode + bake on a saved `*_shape.pt` bundle."""
     import torch
-    from PIL import Image
     from trellis2.modules.sparse import SparseTensor
 
+    raw_image = _require_cutout_rgba(image_path, allow_uncut=allow_uncut)
     started = time.time()
     pipeline = load_pipeline(vendor_root, sparse_attn_backend, load_rembg=False)
     device = torch.device("mps")
@@ -1282,8 +1289,7 @@ def generate_paint_from_shape(
     shape_slat = SparseTensor(feats=bundle["shape_slat_feats"].to(device), coords=bundle["coords"].to(device))
     res = int(bundle["res"])
     pipeline_type = bundle.get("pipeline_type", pipeline_type_for_resolution(DEMO_PARAMS["resolution"]))
-    with Image.open(image_path) as opened:
-        image = pipeline.preprocess_image(opened.convert("RGBA"))
+    image = pipeline.preprocess_image(raw_image.convert("RGBA"))
     tex_slat = sample_tex_from_shape(
         pipeline, image, shape_slat, res, seed=seed,
         tex_slat_sampler_params=sampler_params("tex_slat"),
@@ -1310,9 +1316,10 @@ def generate_paint_from_shape(
                 "painted_from_shape": str(shape_path)},
         pipeline_type=pipeline_type, seed=seed, timings=timings,
         artifacts={"glb": {"path": str(output_path), "bytes": output_path.stat().st_size}},
-        load_rembg=False, sparse_attn_backend=sparse_attn_backend,
+        load_rembg=False, sparse_attn_backend=sparse_attn_backend, matte_model=matted_with,
     )
-    output_path.with_suffix(".json").write_text(json.dumps(manifest, indent=2) + "\n")
+    _write_records(manifest, image=image_path, output_path=output_path,
+                   vendor_root=vendor_root, resumed_from="shape")
     return manifest
 
 
@@ -1333,6 +1340,7 @@ def main(argv: list[str] | None = None) -> int:
             args.image, args.paint_from, args.output, vendor_root,
             seed=args.seed, sparse_attn_backend=args.sparse_attn_backend,
             save_decode=args.save_decode, pre_cap=args.pre_cap,
+            matted_with=args.matted_with, allow_uncut=args.allow_uncut,
             decimation_target=args.decimation_target, texture_size=args.texture_size,
         )
         return 0

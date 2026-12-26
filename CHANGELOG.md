@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Studio: full-page Library card grid and hash navigation** (`viewer/studio.html`, `viewer/studio/views.js`, `viewer/studio/app.js`, `viewer/studio/studio.css`): moves the Library out of the narrow sidebar into a full-page responsive card grid with `Library` / `Create` top navigation and `#library` / `#create` / `#asset=<id>` routing.
 
 ### Fixed
+- **TRELLIS.2 Mac split mode: enforce cut-out check and write provenance sidecar** (`scripts/trellis_space_generate.py`): validates transparent cut-out input and writes `<out>.provenance.json` via `_write_records` in both `--shape-only` and `--paint-from` modes.
 - **TRELLIS.2 split mode: load shape caches with `weights_only=True` and decode under `torch.no_grad()`** (`scripts/trellis_space_generate.py`, `scripts/trellis_cuda_generate.py`): avoids arbitrary pickle deserialization when loading `*_shape.pt` bundles and prevents autograd graph retention during grey-shape mesh decode.
 - **Studio: flow `.stage-banner` inside `.hud.tl` to prevent title overlap** (`viewer/studio.html`, `viewer/studio/studio.css`): moves the step badge (`PAINT · STEP 3 OF 6`) into the top-left HUD flow above the asset title so it never collides with long titles at 1440px, 1024px, or narrow viewports.
 - **Studio: reset Clay view when leaving `3D shape` or reopening an asset** (`viewer/studio/app.js`): clears Clay mode on `Animate`, `Skins`, model-pill switches, asset reopening, and `Open GLB` so painted models never stay stuck in grey clay.

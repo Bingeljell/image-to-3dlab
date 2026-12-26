@@ -225,7 +225,7 @@ class WeightSet:
         }
 
 
-SPLIT_SHAPE_PAINT_IDS = frozenset({"pixal3d", "trellis-space", "trellis-cuda", "trellis-rocm"})
+SPLIT_SHAPE_PAINT_IDS = frozenset({"pixal3d", "trellis", "trellis-space", "trellis-cuda", "trellis-rocm"})
 
 HOST_OVERRIDABLE = frozenset({"label", "tradeoff", "caveat", "setup_fetches_weights",
                               "setup_minutes"})

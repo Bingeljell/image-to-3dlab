@@ -649,7 +649,7 @@ def test_shape_meta_reads_shape_only_flag_and_cache(tmp_path):
 def test_backend_catalog_marks_pixal3d_and_trellis_as_split_capable():
     import backend_catalog
 
-    assert "pixal3d" in backend_catalog.SPLIT_SHAPE_PAINT_IDS
-    assert "trellis-space" in backend_catalog.SPLIT_SHAPE_PAINT_IDS
-    assert "trellis-cuda" in backend_catalog.SPLIT_SHAPE_PAINT_IDS
+    by_id = {b.id: b for b in backend_catalog.CATALOG}
+    assert by_id["pixal3d"].id in backend_catalog.SPLIT_SHAPE_PAINT_IDS
+    assert by_id["trellis"].id in backend_catalog.SPLIT_SHAPE_PAINT_IDS
     assert "sf3d" not in backend_catalog.SPLIT_SHAPE_PAINT_IDS

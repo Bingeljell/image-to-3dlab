@@ -631,3 +631,25 @@ def test_an_older_versions_id_stays_when_a_later_finish_would_have_clashed(outpu
     _write(run / "a-chunky-knight-two_20k.glb", b"FIN B", 7200)
     _write(run / "input" / "source.glb", b"GENERATED TWO", 7200)
     assert _knights(output)[1]["id"] == before
+
+
+def test_shape_meta_reads_shape_only_flag_and_cache(tmp_path):
+    import assets_api
+
+    model = tmp_path / "run" / "hero__pixal3d__.glb"
+    _write(model, b"GLB", 1000)
+    _write(model.with_name("hero__pixal3d__.provenance.json"),
+           json.dumps({"parameters": {"shape_only": True}}).encode(), 1000)
+    _write(model.with_suffix(".shape.bin"), b"SHAPE", 1000)
+    shape_only, cache = assets_api._shape_meta(model, lambda p: p.relative_to(tmp_path).as_posix())
+    assert shape_only is True
+    assert cache == "run/hero__pixal3d__.shape.bin"
+
+
+def test_backend_catalog_marks_pixal3d_and_trellis_as_split_capable():
+    import backend_catalog
+
+    assert "pixal3d" in backend_catalog.SPLIT_SHAPE_PAINT_IDS
+    assert "trellis-space" in backend_catalog.SPLIT_SHAPE_PAINT_IDS
+    assert "trellis-cuda" in backend_catalog.SPLIT_SHAPE_PAINT_IDS
+    assert "sf3d" not in backend_catalog.SPLIT_SHAPE_PAINT_IDS

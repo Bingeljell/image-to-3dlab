@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Studio API: expose `shape_only`, `shape_cache`, and per-engine `supports_split`** (`viewer/assets_api.py`, `viewer/backend_catalog.py`): lets Studio distinguish grey shape-only models from painted ones, locate `.shape.bin` / `_shape.pt` caches for Paint, and mark Pixal3D and TRELLIS.2 as split-capable engines.
 - **TRELLIS.2 `--shape-only` and `--paint-from` modes** (`scripts/trellis_space_generate.py`, `scripts/trellis_cuda_generate.py`): skips texture flow for fast grey clay geometry (`<out>_shape.pt` + grey GLB) and supports running only the texture + bake pass later from a saved shape bundle on Mac, CUDA, and ROCm.
 - **Pixal3D `--shape-only` mode** (`scripts/pixal3d_generate.py`): passes `--no-texture` to `trellis-cli` to skip texture flow and baking, writing a fast grey clay GLB alongside its `.shape.bin` cache so Paint can texture that exact shape later via `--reuse-shape`.
 - **Studio: filename readout and animation/3D-print tips in Export modal** (`viewer/studio.html`, `viewer/studio/app.js`, `viewer/studio/studio.css`): displays the exact output filename, clarifies rest-pose vs animation clip export, adds a high-detail tip on the 3D Print tab, and tones down the bottom-right `Export…` trigger so bottom-left `Export` is the single primary CTA.

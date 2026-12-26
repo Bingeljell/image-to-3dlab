@@ -185,7 +185,7 @@
     <div class="side-foot">
       <div class="export-summary" id="exportSummary" hidden>
         <span class="meta" id="exportSummaryText"></span>
-        <button type="button" class="primary" id="openExportBtn">Export…</button>
+        <button type="button" class="ghost small" id="openExportBtn">Export…</button>
       </div>
     </div>
   </aside>
@@ -203,6 +203,7 @@
     <div class="export-section" id="exportModelPickerWrap" hidden>
       <label class="field">Which model<select id="exportModelSelect"></select></label>
     </div>
+    <p class="export-filename meta" id="exportFilename" hidden></p>
     <section class="file-card" id="fileCard" hidden aria-label="This model">
       <dl class="model-stats" id="modelStats" hidden></dl>
     </section>
@@ -216,15 +217,17 @@
     </div>
     <div class="export-pane" data-export-pane="glb">
       <p class="hint">Standard 3D file for Godot, Unity, Unreal, Blender, and Three.js.</p>
+      <p class="hint" id="exportMoveTip" hidden></p>
       <a class="primary export" id="download" data-tip="Download this model as a GLB for Godot, Unity, Unreal, Blender or three.js." hidden download>Download GLB</a>
     </div>
     <div class="export-pane" data-export-pane="roblox" hidden>
-      <p class="hint">Makes a copy Roblox Studio can import with the right size and texture maps, and warns if it exceeds Roblox limits.</p>
+      <p class="hint">Exports a Roblox-ready copy scaled to studs with separate texture maps, and warns if it exceeds Roblox limits.</p>
       <button type="button" class="primary" id="robloxBtn">Export for Roblox</button>
       <ul class="roblox-result" id="robloxResult" aria-live="polite" hidden></ul>
     </div>
     <div class="export-pane" data-export-pane="print" hidden>
       <p class="hint">Saves a watertight copy scaled in millimetres for 3D printing (.3MF or .STL).</p>
+      <p class="hint" id="exportPrintTip" hidden></p>
       <div class="file-actions" id="printOptions">
         <select id="printFormat" aria-label="3D print format">
           <option value="3mf" selected>.3MF</option>

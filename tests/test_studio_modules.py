@@ -2215,7 +2215,7 @@ def test_split_screen_compare_elements_exist_in_studio_html():
 
 def test_unified_export_dialog_elements_exist_in_studio_html():
     html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
-    for elem_id in ("exportDialog", "exportModelSelect", "download", "robloxBtn", "printGoBtn", "revealBtn", "copyPathBtn"):
+    for elem_id in ("exportDialog", "exportModelSelect", "exportFilename", "exportMoveTip", "exportPrintTip", "download", "robloxBtn", "printGoBtn", "revealBtn", "copyPathBtn"):
         assert f'id="{elem_id}"' in html, elem_id
 
 

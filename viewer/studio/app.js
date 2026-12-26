@@ -696,6 +696,34 @@ function showStep(asset, stepId) {
   $('vMeta').textContent = label;
 }
 
+function updateExportHints(file) {
+  const nameEl = $('exportFilename');
+  nameEl.textContent = file ? `File: ${fileName(file)}` : '';
+  nameEl.hidden = !file;
+
+  const moveTip = $('exportMoveTip');
+  const isClip = Boolean(current?.clips?.some((c) => c.file === file));
+  if (isClip) {
+    moveTip.textContent = 'Includes this animation clip.';
+    moveTip.hidden = false;
+  } else if (current?.clips?.length) {
+    moveTip.textContent = `This file is the rest pose. To download one of your ${current.clips.length} move${current.clips.length === 1 ? '' : 's'}, pick it in the Animate step first.`;
+    moveTip.hidden = false;
+  } else {
+    moveTip.hidden = true;
+  }
+
+  const printTip = $('exportPrintTip');
+  const hasHighRes = Boolean(current?.ultradetail_best || current?.ultradetail_fast || current?.model);
+  const isLowPoly = Boolean(file) && (file === current?.finished || file === current?.rigged || isClip);
+  if (hasHighRes && isLowPoly) {
+    printTip.textContent = 'Tip: pick 3D model or Ultra detail above for a sharper 3D print.';
+    printTip.hidden = false;
+  } else {
+    printTip.hidden = true;
+  }
+}
+
 function setDownload(file) {
   const download = $('download');
   download.hidden = !file;
@@ -706,6 +734,7 @@ function setDownload(file) {
     download.setAttribute('download', fileName(file));
     $('exportSummaryText').textContent = fileName(file);
   }
+  updateExportHints(file);
   showModelInfo(file);
 }
 
@@ -731,7 +760,9 @@ async function showModelInfo(file) {
     return `<div${classes ? ` class="${classes}"` : ''}${tips[label] ? ` data-tip="${escape(tips[label])}"` : ''}><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`;
   }).join('');
   stats.hidden = !info.stats;
-  const summaryBits = rows.filter(([label]) => label === 'Triangles' || label === 'File size').map(([, v]) => v);
+  const summaryBits = rows
+    .filter(([label]) => label === 'Triangles' || label === 'File size')
+    .map(([label, v]) => (label === 'Triangles' ? `${v} tris` : v));
   if (summaryBits.length) $('exportSummaryText').textContent = summaryBits.join(' · ');
   $('revealBtn').hidden = !canReveal(location.hostname);
   $('fileCard').hidden = false;

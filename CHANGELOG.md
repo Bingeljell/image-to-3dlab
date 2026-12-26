@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Studio: filename readout and animation/3D-print tips in Export modal** (`viewer/studio.html`, `viewer/studio/app.js`, `viewer/studio/studio.css`): displays the exact output filename, clarifies rest-pose vs animation clip export, adds a high-detail tip on the 3D Print tab, and tones down the bottom-right `Export…` trigger so bottom-left `Export` is the single primary CTA.
 - **Studio: Pick from Library picture selector inside Create** (`viewer/studio/create.js`, `viewer/studio/app.js`, `viewer/studio/studio.css`): lets you reuse any existing Library picture directly from `Create → A picture` via a collapsible thumbnail grid.
 - **Studio: sibling version switcher strip inside the Asset Workspace** (`viewer/studio/views.js`, `viewer/studio.html`, `viewer/studio/app.js`, `viewer/studio/studio.css`): adds a `Versions` pill bar (`v1`, `v2 ★`, …) in the left journey rail whenever an asset has multiple versions, switching between them while keeping the current camera orbit and active step.
 - **Studio: live 3D split-screen drag-wipe Compare mode** (`viewer/studio/compare.js`, `viewer/studio/viewer.js`, `viewer/studio.html`, `viewer/studio/app.js`, `viewer/studio/studio.css`): adds a `⇄ Compare` toggle whenever an asset has two or more models or versions, with camera-synced dual 3D viewports, Left/Right pickers, and a draggable divider.

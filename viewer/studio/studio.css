@@ -222,6 +222,7 @@ body.is-create .journey, body.is-create .side { display: none; }
 .export-dialog { width: min(560px, calc(100vw - 32px)); }
 .export-dialog .model-stats div.wide { grid-column: 1 / -1; justify-content: flex-start; gap: 12px; }
 .export-body { padding: 16px 18px 20px; display: grid; gap: 14px; overflow-y: auto; }
+.export-filename { margin: -6px 0 0; overflow-wrap: anywhere; }
 .export-section { display: grid; gap: 6px; }
 .export-label { font: 600 11.5px/1.2 var(--f-num); letter-spacing: .07em; text-transform: uppercase; color: var(--ash); }
 .export-pane { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); }

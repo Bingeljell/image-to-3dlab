@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+
 ### Added
 - **Studio: collapsible bottom-right Model stats HUD** (`viewer/studio.html`, `viewer/studio/app.js`, `viewer/studio/studio.css`): displays triangles, vertices, textures, bones, moves, and file size right in the bottom-right corner of the 3D viewport with a `Hide` / `Model stats` toggle, lifting cleanly above the animation playback bar.
 - **Studio: split 3D shape and Paint steps for Pixal3D and TRELLIS.2** (`viewer/studio/views.js`, `viewer/studio/steps.js`, `viewer/studio/jobs.js`, `viewer/studio/app.js`): adds a dedicated `Paint` step in the journey rail between `3D shape` and `Finish`, offers `Build grey shape (faster)` alongside `Build shape + paint` for Pixal3D and TRELLIS.2, clearly labels combined engines (`Hunyuan3D-MLX`, `SF3D`), and auto-switches to Clay view on `3D shape`.

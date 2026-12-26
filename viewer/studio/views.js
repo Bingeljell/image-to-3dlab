@@ -127,7 +127,7 @@ export function libraryCardMeta(asset) {
   const total = stepCount(asset);
   const status = statusText(asset);
   const isDone = done >= total;
-  const tone = isDone ? 'done' : asset.model || asset.finished || asset.rigged ? 'progress' : 'picture';
+  const tone = isDone ? 'done' : asset.model || asset.finished || asset.rigged ? 'in-progress' : 'picture';
   const engine = asset.made_with || (asset.model ? engineOf(asset.model) : '');
   const stepSummary = asset.kind === 'prop set'
     ? (asset.props?.length ? `${asset.props.length} prop${asset.props.length === 1 ? '' : 's'}` : `${done} of ${total} steps`)

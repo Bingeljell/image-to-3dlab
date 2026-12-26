@@ -1404,7 +1404,7 @@ function makingRow() {
   const status = making.cancelled ? 'Cancelled' : making.failed ? stoppedLine(making.current) : making.finished ? 'Done' : `${STEP_LABELS[making.current] || 'Starting'}… step ${Math.min(done + 1, n)} of ${n}`;
   return `<li class="asset-card"><button class="asset making" data-making aria-current="${viewingMaking}">
     <span class="thumb">${thumb}</span>
-    <span class="card-body"><span class="nm">${escape(making.title)}</span><span class="card-meta"><span class="pips" aria-hidden="true">${pips}</span></span><span class="card-status"><span class="status-dot progress" aria-hidden="true"></span>${escape(status)}</span></span>
+    <span class="card-body"><span class="nm">${escape(making.title)}</span><span class="card-meta"><span class="pips" aria-hidden="true">${pips}</span></span><span class="card-status"><span class="status-dot in-progress" aria-hidden="true"></span>${escape(status)}</span></span>
   </button></li>`;
 }
 

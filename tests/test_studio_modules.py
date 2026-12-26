@@ -2129,11 +2129,14 @@ def test_studio_views_parse_and_format_hash_routes():
 @needs_node
 def test_library_card_meta_summarises_progress_and_tone():
     out = _run("views.js", f"""
-      const a = {json.dumps([KNIGHT, FOX, SHEET])};
+      const a = [...{json.dumps([KNIGHT, FOX, SHEET])}, {{ ...{json.dumps(FOX)}, model: 'm.glb', stage: 'model' }}];
       console.log(JSON.stringify(a.map(m.libraryCardMeta)));""")
     assert out[0]["tone"] == "done" and out[0]["stepSummary"] == "5 of 5 steps"
     assert out[1]["tone"] == "picture" and out[1]["stepSummary"] == "1 of 5 steps"
     assert out[2]["tone"] == "done" and out[2]["stepSummary"] == "1 prop"
+    assert out[3]["tone"] == "in-progress"
+    css = (REPO / "viewer" / "studio" / "studio.css").read_text(encoding="utf-8")
+    assert ".status-dot.in-progress" in css and ".status-dot.progress" not in css
 
 
 def test_library_preview_dialog_elements_exist():

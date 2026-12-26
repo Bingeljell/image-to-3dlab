@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Studio: full-page Library card grid and hash navigation** (`viewer/studio.html`, `viewer/studio/views.js`, `viewer/studio/app.js`, `viewer/studio/studio.css`): moves the Library out of the narrow sidebar into a full-page responsive card grid with `Library` / `Create` top navigation and `#library` / `#create` / `#asset=<id>` routing.
 
 ### Fixed
+- **Studio: fix Library status-dot CSS collision with `.progress` overlay** (`viewer/studio/views.js`, `viewer/studio/studio.css`, `viewer/studio/app.js`): renames the in-progress dot tone from `.progress` to `.in-progress` so in-progress Library cards no longer render a large orange circle over the `Preview` button.
 - **Studio: send back picture for Pixal3D shape-only and repaint runs** (`viewer/studio/steps.js`): appends `asset.back` to `/api/generate` form uploads when using Pixal3D so front+back shapes keep their back view during both grey shape generation and `Repaint this shape`.
 - **TRELLIS.2 Paint: use 1024 picture conditioning for 1024+ shapes** (`scripts/trellis_space_generate.py`, `scripts/trellis_cuda_generate.py`): matches upstream TRELLIS.2 by passing `1024` conditioning resolution to `get_cond` whenever `pipeline_type != "512"`.
 - **Backend catalog: include `trellis` id in `SPLIT_SHAPE_PAINT_IDS`** (`viewer/backend_catalog.py`): `/api/catalog` now reports `supports_split: true` for TRELLIS.2 so the Studio UI surfaces its shape-only option.

@@ -212,7 +212,7 @@ body.is-create .journey, body.is-create .side { display: none; }
 .asset-card .card-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ash); }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ash); }
 .status-dot.done { background: var(--ok); }
-.status-dot.progress { background: var(--ember); }
+.status-dot.in-progress { background: var(--ember); }
 .status-dot.picture { background: var(--flame); }
 .pips { display: inline-flex; gap: 3px; flex: none; }
 .pips i { width: 16px; height: 4px; border-radius: 2px; background: #3a2d26; }

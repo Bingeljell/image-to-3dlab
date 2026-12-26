@@ -96,9 +96,10 @@ body.is-create .journey, body.is-create .side { display: none; }
 .journey-foot { padding: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
 .journey-next { margin: 0; font-size: 12px; color: var(--ash); }
 .journey-export { width: 100%; }
-.stage-banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 7; text-align: center; pointer-events: none; display: grid; gap: 2px; padding: 5px 16px; border-radius: 999px; background: rgb(16 13 12 / .78); backdrop-filter: blur(6px); }
-.stage-banner strong { font: 800 18px/1.1 var(--f-display); letter-spacing: .04em; text-transform: uppercase; color: var(--bone); text-shadow: 0 2px 12px rgb(0 0 0 / .7); }
-.stage-banner small { font: 500 11px/1.2 var(--f-num); letter-spacing: .12em; text-transform: uppercase; color: var(--ash); }
+.stage-banner { justify-self: start; display: inline-flex; align-items: baseline; gap: 8px; padding: 3px 10px; border-radius: 999px; background: rgb(16 13 12 / .78); border: 1px solid var(--line); backdrop-filter: blur(6px); margin-bottom: 2px; }
+.stage-banner[hidden] { display: none; }
+.stage-banner strong { font: 800 12px/1.2 var(--f-display); letter-spacing: .06em; text-transform: uppercase; color: var(--ember); }
+.stage-banner small { font: 500 11px/1.2 var(--f-num); letter-spacing: .08em; text-transform: uppercase; color: var(--ash); }
 
 /* Compare: source-picture overlay & Original corner inset */
 .source-pics { display: flex; flex-direction: row; align-items: center; gap: 8px; margin-top: 8px; pointer-events: auto; }

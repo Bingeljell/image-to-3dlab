@@ -2342,3 +2342,12 @@ def test_clay_view_resets_when_leaving_3d_shape_or_reopening():
     assert "viewer.setTool('clay', false)" in show_step_fn
     assert "viewer.setTool('clay', false)" in open_fn
     assert "viewer.setTool('clay', false)" in anim_branch
+
+
+def test_stage_banner_flows_inside_hud_without_overlapping_title():
+    html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
+    css = (REPO / "viewer" / "studio" / "studio.css").read_text(encoding="utf-8")
+    hud_block = html.split('<div class="hud tl">')[1].split('<div class="model-switch"')[0]
+    assert 'id="stageBanner"' in hud_block
+    banner_rule = css.split(".stage-banner {")[1].split("}")[0]
+    assert "position: absolute" not in banner_rule

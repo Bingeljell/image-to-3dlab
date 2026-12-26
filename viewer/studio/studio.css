@@ -72,8 +72,8 @@ a { color: inherit; }
 
 /* workspace + full-page library */
 .studio { height: calc(100% - 56px); display: grid; grid-template-columns: 224px minmax(0, 1fr) 360px; }
-body.is-create .studio { grid-template-columns: minmax(0, 1fr) 360px; }
-body.is-create .journey { display: none; }
+body.is-create .studio { grid-template-columns: minmax(0, 1fr); }
+body.is-create .journey, body.is-create .side { display: none; }
 .col { min-width: 0; min-height: 0; }
 .journey { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
 .journey-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 8px; }

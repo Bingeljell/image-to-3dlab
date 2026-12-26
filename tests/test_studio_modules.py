@@ -2210,3 +2210,9 @@ def test_unified_export_dialog_elements_exist_in_studio_html():
     html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
     for elem_id in ("exportDialog", "exportModelSelect", "download", "robloxBtn", "printGoBtn", "revealBtn", "copyPathBtn"):
         assert f'id="{elem_id}"' in html, elem_id
+
+
+def test_create_sheet_uses_full_width_without_stale_rails():
+    css = (REPO / "viewer" / "studio" / "studio.css").read_text(encoding="utf-8")
+    assert "body.is-create .studio { grid-template-columns: minmax(0, 1fr); }" in css
+    assert "body.is-create .journey, body.is-create .side { display: none; }" in css

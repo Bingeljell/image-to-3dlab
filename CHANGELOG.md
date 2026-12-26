@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Studio: full-page Library card grid and hash navigation** (`viewer/studio.html`, `viewer/studio/views.js`, `viewer/studio/app.js`, `viewer/studio/studio.css`): moves the Library out of the narrow sidebar into a full-page responsive card grid with `Library` / `Create` top navigation and `#library` / `#create` / `#asset=<id>` routing.
 
 ### Fixed
+- **Studio: return to Library when closing sheets and give Create full width** (`viewer/studio/app.js`, `viewer/studio/studio.css`): closing `Create`, `News`, `Activity`, `Add-ons`, `How to use`, `About`, or `Report a bug` opened from the Library now returns cleanly to the Library instead of an empty workspace, and `Create` hides both side rails.
 - **Studio: polish Library filter bar, compare badges, and source-picture placement** (`viewer/studio.html`, `viewer/studio/studio.css`): removes stale sidebar filter rules so Library filters lay out inline, pins source picture thumbnails to the upper-left so they never overlap animation playback or overlay controls, centers split-screen compare labels clear of the top gizmo, and aligns wide rows in the Export stats grid.
 
 ## [0.8.0] - 2026-12-23

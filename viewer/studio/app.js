@@ -28,12 +28,11 @@ const LOGO = './studio/mark.svg';
 installTooltips();
 const libraryRoot = $('libraryView');
 let activeView = 'library';
-let activeCreate = false;
 let activeStep = null;
+let returnToLibraryOnClose = false;
 
 function setView(view, { hash = null, isCreate = false } = {}) {
   activeView = view;
-  activeCreate = isCreate;
   document.body.dataset.view = view;
   document.body.classList.toggle('is-create', isCreate);
   $('libraryView').hidden = view !== 'library';
@@ -45,6 +44,28 @@ function setView(view, { hash = null, isCreate = false } = {}) {
     requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
   }
 }
+
+function openStageSheet(openFn, { isCreate = false, hash = null } = {}) {
+  returnToLibraryOnClose = activeView === 'library' || (!current && !viewingMaking);
+  setView('workspace', { hash, isCreate });
+  openFn();
+}
+
+$('stage').addEventListener('click', (event) => {
+  if (!event.target.closest('.sheet [data-close]')) return;
+  // Let the sheet's own click handler remove it first, then restore the view behind it.
+  queueMicrotask(() => {
+    if ($('stage').querySelector('.sheet')) return;
+    document.body.classList.remove('is-create');
+    $('navCreate').setAttribute('aria-current', 'false');
+    if (returnToLibraryOnClose || (!current && !viewingMaking)) {
+      returnToLibraryOnClose = false;
+      showLibraryView();
+    } else {
+      requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    }
+  });
+});
 
 // Rows with no picture get a thumbnail rendered from their model: one at a time, only when
 // the row is on screen, cached afterwards. A hidden tab renders nothing.
@@ -1251,10 +1272,11 @@ async function loadTools() {
 
 // ------------------------------------------------------------------ Create
 function openCreateSheet(prefill = null) {
-  setView('workspace', { hash: routeHash('create'), isCreate: true });
-  closeSheet($('stage'));
-  createHandle = openCreate({ stage: $('stage'), recipes, engines, presets, frontBack, pictureEngines, prefill,
-    onSourceChange: () => { libraryInputId = null; renderLibrary(); }, onStart: (plan) => startChain(plan) });
+  openStageSheet(() => {
+    closeSheet($('stage'));
+    createHandle = openCreate({ stage: $('stage'), recipes, engines, presets, frontBack, pictureEngines, prefill,
+      onSourceChange: () => { libraryInputId = null; renderLibrary(); }, onStart: (plan) => startChain(plan) });
+  }, { isCreate: true, hash: routeHash('create') });
 }
 
 function showLibraryView() {
@@ -1616,12 +1638,12 @@ window.addEventListener('drop', (event) => {
   openFile(event.dataTransfer?.files?.[0]);
 });
 
-$('guideBtn').addEventListener('click', () => { setView('workspace'); openGuide($('stage')); });
-$('activityBtn').addEventListener('click', () => { setView('workspace'); openActivity($('stage')); });
-$('addonsBtn').addEventListener('click', () => { setView('workspace'); openAddons($('stage')); });
-$('newsBtn').addEventListener('click', () => { setView('workspace'); openNews($('stage'), $('newsBtn')); });
+$('guideBtn').addEventListener('click', () => openStageSheet(() => openGuide($('stage'))));
+$('activityBtn').addEventListener('click', () => openStageSheet(() => openActivity($('stage'))));
+$('addonsBtn').addEventListener('click', () => openStageSheet(() => openAddons($('stage'))));
+$('newsBtn').addEventListener('click', () => openStageSheet(() => openNews($('stage'), $('newsBtn'))));
 refreshNews($('newsBtn'));   // the count only: the list opens when the person asks
-$('aboutBtn').addEventListener('click', () => { setView('workspace'); openAbout($('stage')); });
-$('reportBtn').addEventListener('click', () => { setView('workspace'); openReport($('stage')); });
+$('aboutBtn').addEventListener('click', () => openStageSheet(() => openAbout($('stage'))));
+$('reportBtn').addEventListener('click', () => openStageSheet(() => openReport($('stage'))));
 
 boot();

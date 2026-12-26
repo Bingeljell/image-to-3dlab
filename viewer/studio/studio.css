@@ -78,6 +78,9 @@ body.is-create .journey, body.is-create .side { display: none; }
 .journey { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
 .journey-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 8px; }
 .journey-caption { padding: 4px 14px 8px; font: 600 11px/1.2 var(--f-num); letter-spacing: .09em; text-transform: uppercase; color: var(--ash); }
+.version-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 0 12px 10px; }
+.version-switch .ver-label { font: 500 11px/1 var(--f-num); color: var(--ash); margin-right: 2px; }
+.version-switch .chip { padding: 3px 8px; font-size: 12px; }
 .journey-steps { list-style: none; margin: 0; padding: 0 10px; display: grid; gap: 6px; overflow-y: auto; flex: 1; align-content: start; }
 .j-step { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 10px 10px; border-radius: 10px; border: 1px solid transparent; background: transparent; text-align: left; color: var(--ash); transition: border-color .14s ease, background .14s ease; }
 .j-step:hover { background: var(--raise); border-color: var(--line); color: var(--bone); }

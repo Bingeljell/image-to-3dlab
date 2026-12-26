@@ -2225,3 +2225,18 @@ def test_open_file_and_library_return_clear_compare_and_overlay_state():
     assert "stopCompare()" in lib_fn and "clearPictureOverlay()" in lib_fn
     assert "stopCompare()" in open_fn and "clearPictureOverlay()" in open_fn
     assert "$('journeySteps').innerHTML = ''" in open_fn and "$('stageBanner').hidden = true" in open_fn
+
+
+@needs_node
+def test_family_version_pills_sorts_siblings_and_marks_main_and_current():
+    out = _run("views.js", """
+      const v2 = { id: 'b', family: 'fam', version: 2, main: true, stage: 'finished', clips: [], props: [] };
+      const v1 = { id: 'a', family: 'fam', version: 1, main: false, stage: 'model', clips: [], props: [] };
+      const lone = { id: 'c', family: 'other', version: 1, main: false, stage: 'model', clips: [], props: [] };
+      console.log(JSON.stringify({
+        pair: m.familyVersionPills(v2, [v2, v1, lone]),
+        lone: m.familyVersionPills(lone, [v2, v1, lone]),
+      }));""")
+    assert [p["label"] for p in out["pair"]] == ["v1", "v2 ★"]
+    assert [p["current"] for p in out["pair"]] == [False, True]
+    assert out["lone"] == []

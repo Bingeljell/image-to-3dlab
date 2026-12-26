@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Studio: sibling version switcher strip inside the Asset Workspace** (`viewer/studio/views.js`, `viewer/studio.html`, `viewer/studio/app.js`, `viewer/studio/studio.css`): adds a `Versions` pill bar (`v1`, `v2 ★`, …) in the left journey rail whenever an asset has multiple versions, switching between them while keeping the current camera orbit and active step.
 - **Studio: live 3D split-screen drag-wipe Compare mode** (`viewer/studio/compare.js`, `viewer/studio/viewer.js`, `viewer/studio.html`, `viewer/studio/app.js`, `viewer/studio/studio.css`): adds a `⇄ Compare` toggle whenever an asset has two or more models or versions, with camera-synced dual 3D viewports, Left/Right pickers, and a draggable divider.
 - **Studio: Original picture inset and Front/Back see-through overlay** (`viewer/studio/compare.js`, `viewer/studio.html`, `viewer/studio/app.js`, `viewer/studio/studio.css`): lets you pin the original picture in a draggable corner inset or lay the front/back picture over the 3D model with a see-through opacity slider.
 - **Studio: Quick Preview modal on Library cards** (`viewer/studio.html`, `viewer/studio/app.js`, `viewer/studio/studio.css`): adds a `Preview` button on Library cards to spin 3D models, inspect moves, or view pictures in a modal without leaving the Library.

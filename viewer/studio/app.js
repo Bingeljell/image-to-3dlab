@@ -20,7 +20,7 @@ import { modelChoices, activeChoice } from './model-switch.js';
 import { thumbFile, createThumbCache, createThumbQueue } from './model-thumbs.js';
 import { createThumbnailRenderer } from './model-thumb-renderer.js';
 import { printExportLines, runPrintExport, fetchUltraDetailStatus, startUltraDetail, startUltraBake, startUltraVertexPaint, pollUltraDetail, renderUltraDetailHint, renderUltraDetailBadge } from './ultra_detail.js';
-import { parseRoute, routeHash, libraryCardMeta, journeySteps, defaultActiveStep, journeyNextHint } from './views.js';
+import { parseRoute, routeHash, libraryCardMeta, journeySteps, defaultActiveStep, journeyNextHint, familyVersionPills } from './views.js';
 import { overlayOpacity, sourcePictures, compareTargets, wipePercent } from './compare.js';
 
 const $ = (id) => document.getElementById(id);
@@ -251,6 +251,14 @@ function renderSteps(asset) {
   $('journeyNext').textContent = nextHint;
   $('journeyNext').hidden = !nextHint;
 
+  // Sibling version switcher when this asset has multiple versions in its family
+  const pills = familyVersionPills(asset, assets);
+  const verHost = $('versionSwitch');
+  verHost.hidden = !pills.length;
+  verHost.innerHTML = pills.length
+    ? `<span class="ver-label">Versions</span>${pills.map((p) => `<button type="button" class="chip" data-ver-id="${escape(p.id)}" title="${escape(p.title)}" aria-pressed="${p.current}">${escape(p.label)}</button>`).join('')}`
+    : '';
+
   // Stage step banner
   $('stageBannerTitle').textContent = currentMeta.label;
   $('stageBannerSub').textContent = currentMeta.optional ? 'Optional' : `Step ${currentMeta.number} of ${currentMeta.total}`;
@@ -443,6 +451,12 @@ function selectWorkspaceStep(stepId) {
 $('journeySteps').addEventListener('click', (event) => {
   const btn = event.target.closest('[data-jstep]');
   if (btn) selectWorkspaceStep(btn.dataset.jstep);
+});
+$('versionSwitch').addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-ver-id]');
+  if (!btn) return;
+  const target = assets.find((a) => a.id === btn.dataset.verId);
+  if (target && target !== current) show(target, { keepCamera: true, keepStep: true });
 });
 $('stepNextBtn').addEventListener('click', () => {
   const nextId = $('stepNextBtn').dataset.nextStep;
@@ -1624,6 +1638,7 @@ function openFile(file) {
   $('stepWhy').hidden = true;
   $('ultraDetailPanel').hidden = true;
   $('journeySteps').innerHTML = '';
+  $('versionSwitch').hidden = true;
   $('journeyNext').hidden = true;
   $('stepHeading').textContent = 'Local GLB';
   renderModelSwitch(null);

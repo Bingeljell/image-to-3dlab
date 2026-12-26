@@ -60,6 +60,22 @@ export function journeyNextHint(asset) {
   return `Next: ${label}`;
 }
 
+/** Sibling versions in the same asset family for the workspace version switcher. */
+export function familyVersionPills(asset, assets = []) {
+  if (!asset) return [];
+  const key = asset.family || asset.id;
+  const members = assets.filter((a) => (a.family || a.id) === key && (!a.hidden || a.id === asset.id));
+  if (members.length < 2) return [];
+  return [...members]
+    .sort((a, b) => (a.version || 0) - (b.version || 0))
+    .map((m) => ({
+      id: m.id,
+      label: `v${m.version || 1}${m.main ? ' ★' : ''}`,
+      title: statusText(m),
+      current: m.id === asset.id,
+    }));
+}
+
 /** Parse the URL hash into a Studio route. Supports existing `#asset=<id>` links. */
 export function parseRoute(hash = '') {
   const raw = String(hash || '').trim();

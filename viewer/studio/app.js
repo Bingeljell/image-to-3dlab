@@ -21,6 +21,7 @@ import { thumbFile, createThumbCache, createThumbQueue } from './model-thumbs.js
 import { createThumbnailRenderer } from './model-thumb-renderer.js';
 import { printExportLines, runPrintExport, fetchUltraDetailStatus, startUltraDetail, startUltraBake, startUltraVertexPaint, pollUltraDetail, renderUltraDetailHint, renderUltraDetailBadge } from './ultra_detail.js';
 import { parseRoute, routeHash, libraryCardMeta, journeySteps, defaultActiveStep, journeyNextHint } from './views.js';
+import { overlayOpacity, sourcePictures } from './compare.js';
 
 const $ = (id) => document.getElementById(id);
 const LOGO = './studio/mark.svg';
@@ -300,7 +301,84 @@ function renderSteps(asset) {
     setDownload(skin ? skin.file : viewingStep ? stepFile(asset, viewingStep) : displayModel(asset));
   }
   renderModelSwitch(asset);
+  renderSourcePictures(asset);
 }
+
+let overlaySide = null;
+
+function clearPictureOverlay() {
+  overlaySide = null;
+  $('pictureOverlay').hidden = true;
+  $('overlayControls').hidden = true;
+  $('sourceFrontBtn').setAttribute('aria-pressed', 'false');
+  $('sourceBackBtn').setAttribute('aria-pressed', 'false');
+}
+
+function renderSourcePictures(asset) {
+  const pics = sourcePictures(asset);
+  const canShow = Boolean(pics.front) && !viewingPictures && !viewingMaking && Boolean(displayModel(asset));
+  $('sourcePics').hidden = !canShow;
+  if (!canShow) {
+    clearPictureOverlay();
+    $('originalInset').hidden = true;
+    $('originalToggle').setAttribute('aria-pressed', 'false');
+    return;
+  }
+  $('sourceFrontBtn').hidden = !pics.front;
+  if (pics.front) {
+    const src = `/api/thumb?path=${encodeURIComponent(pics.front)}`;
+    $('sourceFrontImg').src = src;
+    $('originalInsetImg').src = fresh(pics.front);
+  }
+  $('sourceBackBtn').hidden = !pics.back;
+  if (pics.back) $('sourceBackImg').src = `/api/thumb?path=${encodeURIComponent(pics.back)}`;
+  if (overlaySide && !pics[overlaySide]) clearPictureOverlay();
+}
+
+function togglePictureOverlay(side) {
+  if (!current) return;
+  const pics = sourcePictures(current);
+  if (!pics[side] || overlaySide === side) { clearPictureOverlay(); return; }
+  overlaySide = side;
+  $('pictureOverlay').src = fresh(pics[side]);
+  $('pictureOverlay').style.opacity = String(overlayOpacity($('overlayRange').value));
+  $('pictureOverlay').hidden = false;
+  $('overlayTitle').textContent = side === 'back' ? 'Back picture over model' : 'Front picture over model';
+  $('overlayControls').hidden = false;
+  $('sourceFrontBtn').setAttribute('aria-pressed', String(side === 'front'));
+  $('sourceBackBtn').setAttribute('aria-pressed', String(side === 'back'));
+}
+
+$('sourceFrontBtn').addEventListener('click', () => togglePictureOverlay('front'));
+$('sourceBackBtn').addEventListener('click', () => togglePictureOverlay('back'));
+$('overlayRange').addEventListener('input', (event) => {
+  $('pictureOverlay').style.opacity = String(overlayOpacity(event.target.value));
+});
+$('overlayClose').addEventListener('click', clearPictureOverlay);
+$('originalToggle').addEventListener('click', () => {
+  const open = $('originalInset').hidden;
+  $('originalInset').hidden = !open;
+  $('originalToggle').setAttribute('aria-pressed', String(open));
+});
+$('originalHide').addEventListener('click', () => {
+  $('originalInset').hidden = true;
+  $('originalToggle').setAttribute('aria-pressed', 'false');
+});
+$('originalInsetHead').addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || event.target.closest('button')) return;
+  const inset = $('originalInset');
+  const stage = $('stage');
+  const start = { x: event.clientX, y: event.clientY, box: cardBox(inset, stage) };
+  inset.style.right = 'auto';
+  inset.style.bottom = 'auto';
+  inset.style.left = `${start.box.x}px`;
+  inset.style.top = `${start.box.y}px`;
+  trackPointer(inset, event, (e) => {
+    const moved = moveBox(start.box, e.clientX - start.x, e.clientY - start.y, cardBounds(stage));
+    inset.style.left = `${moved.x}px`;
+    inset.style.top = `${moved.y}px`;
+  });
+});
 
 function selectWorkspaceStep(stepId) {
   if (!current || viewingMaking) return;

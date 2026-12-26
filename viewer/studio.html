@@ -95,6 +95,28 @@
       <div class="meta" id="vMeta"></div>
       <div class="model-switch" id="modelSwitch" role="group" aria-label="Which model to show" hidden></div>
     </div>
+    <div class="source-pics" id="sourcePics" role="group" aria-label="Source pictures" hidden>
+      <button type="button" class="source-pic" id="sourceFrontBtn" data-side="front" aria-pressed="false" data-tip="Lay the front picture over the 3D model to check proportions." hidden>
+        <img id="sourceFrontImg" alt="Front picture"><span>Front</span>
+      </button>
+      <button type="button" class="source-pic" id="sourceBackBtn" data-side="back" aria-pressed="false" data-tip="Lay the back picture over the 3D model." hidden>
+        <img id="sourceBackImg" alt="Back picture"><span>Back</span>
+      </button>
+      <button type="button" class="ghost small original-btn" id="originalToggle" aria-pressed="false" data-tip="Pin the original picture in the corner while you spin the model.">Original</button>
+    </div>
+    <img class="picture-overlay" id="pictureOverlay" alt="" hidden>
+    <div class="overlay-controls" id="overlayControls" hidden>
+      <b id="overlayTitle">Front picture</b>
+      <label>See-through <input type="range" id="overlayRange" min="0" max="100" value="45"></label>
+      <button type="button" class="ghost small" id="overlayClose">Close</button>
+    </div>
+    <aside class="original-inset" id="originalInset" aria-label="Original picture" hidden>
+      <div class="original-inset-head" id="originalInsetHead">
+        <span>Original</span>
+        <button type="button" class="ghost small" id="originalHide">Hide</button>
+      </div>
+      <div class="original-inset-body"><img id="originalInsetImg" alt="Original picture"></div>
+    </aside>
     <div class="progress" id="progress" hidden aria-live="polite"></div>
   </main>
 

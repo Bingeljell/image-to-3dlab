@@ -2181,3 +2181,20 @@ def test_ultra_detail_panel_lives_in_step_slot_not_export_card():
     file_card = html.split('id="fileCard"')[1].split('</section>')[0]
     assert 'id="ultraDetailPanel"' in slot
     assert 'id="ultraDetailPanel"' not in file_card
+
+
+@needs_node
+def test_compare_helpers_clamp_opacity_and_collect_source_pictures_and_targets():
+    out = _run("compare.js", f"""
+      const k = {json.dumps(KNIGHT)};
+      const v2 = {{ ...k, id: 'v2', version: 2, stage: 'finished', rigged: null, finished: 'finish/k/k_10k.glb' }};
+      console.log(JSON.stringify({{
+        op: [m.overlayOpacity(-10), m.overlayOpacity(45), m.overlayOpacity(150)],
+        wipe: [m.wipePercent(0), m.wipePercent(50), m.wipePercent(100)],
+        pics: m.sourcePictures({{ ...k, back: 'images/k/k_back.png' }}),
+        targets: m.compareTargets(k, [k, v2]).map(t => t.label),
+      }}));""")
+    assert out["op"] == [0, 0.45, 1]
+    assert out["wipe"] == [5, 50, 95]
+    assert out["pics"] == {"front": "images/k/k.png", "back": "images/k/k_back.png"}
+    assert "3D model" in out["targets"] and "Finished" in out["targets"] and any("v2" in t for t in out["targets"])

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Studio: Original picture inset and Front/Back see-through overlay** (`viewer/studio/compare.js`, `viewer/studio.html`, `viewer/studio/app.js`, `viewer/studio/studio.css`): lets you pin the original picture in a draggable corner inset or lay the front/back picture over the 3D model with a see-through opacity slider.
 - **Studio: Quick Preview modal on Library cards** (`viewer/studio.html`, `viewer/studio/app.js`, `viewer/studio/studio.css`): adds a `Preview` button on Library cards to spin 3D models, inspect moves, or view pictures in a modal without leaving the Library.
 
 ### Changed

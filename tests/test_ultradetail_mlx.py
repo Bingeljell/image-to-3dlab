@@ -45,6 +45,11 @@ def test_missing_requirements_reports_all_missing_then_clears(tmp_path):
     paths["encoder_dir"].mkdir(parents=True)
     (paths["encoder_dir"] / "model.safetensors").write_bytes(b"enc")
 
+    # A v0.8.0 install: everything there except the package its setup left out.
+    (only,) = ud.missing_requirements("best", repo=tmp_path, environ={})
+    assert "scikit-image" in only and "Setup & Status" in only
+
+    ud.surface_package(paths["mlx_home"]).mkdir(parents=True)
     assert ud.missing_requirements("best", repo=tmp_path, environ={}) == []
 
 

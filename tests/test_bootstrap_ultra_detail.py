@@ -123,3 +123,50 @@ def test_catalog_and_download_api_entries_and_remove_isolation(tmp_path, monkeyp
     assert removed_best["freed_bytes"] == 10
     assert not (root / "mlx-1024").exists()
     assert not (root / "dinov3-vith16plus").exists()
+
+
+def _record_runs(monkeypatch, calls):
+    monkeypatch.setattr(bud._host, "find_uv", lambda: "uv")
+    monkeypatch.setattr(bud.subprocess, "run", lambda cmd, **kw: calls.append(list(cmd)))
+
+
+def _installs(calls):
+    return [c for c in calls if c[:3] == ["uv", "pip", "install"]]
+
+
+def test_mlx_runtime_fresh_install_uses_repo_requirements(tmp_path, monkeypatch):
+    home = tmp_path / "mlx"
+    home.mkdir()
+    (home / "requirements_mlx.txt").write_text("scikit-image>=0.22,<0.27\n")
+    calls = []
+    _record_runs(monkeypatch, calls)
+    bud._ensure_mlx_runtime(home)
+    (install,) = _installs(calls)
+    assert install[-2:] == ["-r", str(home / "requirements_mlx.txt")]
+
+
+def test_mlx_runtime_existing_venv_is_topped_up(tmp_path, monkeypatch):
+    home = tmp_path / "mlx"
+    py = bud._host.venv_python(home)
+    py.parent.mkdir(parents=True)
+    py.write_text("")
+    (home / "requirements_mlx.txt").write_text("scikit-image>=0.22,<0.27\n")
+    calls = []
+    _record_runs(monkeypatch, calls)
+    bud._ensure_mlx_runtime(home)
+    assert not [c for c in calls if c[:2] == ["uv", "venv"]]
+    (install,) = _installs(calls)
+    assert install[-2:] == ["-r", str(home / "requirements_mlx.txt")]
+
+
+def test_mlx_runtime_existing_venv_without_uv_warns(tmp_path, monkeypatch, capsys):
+    home = tmp_path / "mlx"
+    py = bud._host.venv_python(home)
+    py.parent.mkdir(parents=True)
+    py.write_text("")
+    calls = []
+    _record_runs(monkeypatch, calls)
+    monkeypatch.setattr(bud._host, "find_uv", lambda: None)
+    bud._ensure_mlx_runtime(home)
+    assert calls == []
+    assert "uv not found" in capsys.readouterr().err

@@ -81,6 +81,15 @@ def get_mode(name: str = DEFAULT_MODE) -> UltraDetailMode:
     return MODES[key]
 
 
+def surface_package(mlx_home: Path = MLX_HOME) -> Path:
+    """scikit-image inside the MLX venv, which the first setup script (v0.8.0) left out.
+
+    Without it a sculpt cannot start, so Setup & Status treats its absence as "not
+    installed" and offers the setup that adds it.
+    """
+    return mlx_home / ".venv" / "lib" / "python3.11" / "site-packages" / "skimage"
+
+
 def resolve_paths(
     mode: str = DEFAULT_MODE,
     *,
@@ -117,6 +126,11 @@ def missing_requirements(
         missing.append(
             f"Ultra detail MLX runtime not found ({paths['venv_python']}). "
             "Install it from Setup & Status or run: python scripts/bootstrap_ultra_detail.py"
+        )
+    elif not surface_package(paths["mlx_home"]).is_dir():
+        missing.append(
+            "Ultra detail is missing a package (scikit-image). Run its setup again from "
+            "Setup & Status, or run: python scripts/bootstrap_ultra_detail.py"
         )
     if not paths["checkpoint"].is_file():
         flag = " --mode fast" if mode == "fast" else ""

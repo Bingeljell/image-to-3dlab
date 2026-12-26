@@ -37,6 +37,7 @@ from image_to_3dlab import matte as _matte
 from image_to_3dlab import models_home as _models_home
 from image_to_3dlab import upscale as _upscale
 from image_to_3dlab.host import AMD, APPLE, NVIDIA
+from image_to_3dlab.ultradetail_mlx import surface_package
 
 # rembg's own BiRefNet-lite file, which every install before 0.5.5 has. It cuts out just as
 # well as the lean file (it only takes more memory), so an engine card counts it as
@@ -1021,7 +1022,9 @@ CATALOG: tuple[Backend, ...] = (
         setup_minutes=10,
         build_probes=(),
         build_probes_by_host={
-            APPLE: (venv_python(REPO / "vendor" / "direct3d-v3-mlx"),),
+            # v0.8.0's setup left scikit-image out: without this probe the card says
+            # "ready", offers no button, and every sculpt fails on import.
+            APPLE: (venv_python(REPO / "vendor" / "direct3d-v3-mlx"), surface_package()),
         },
         caveat=(
             "Its DINOv3 ViT-H/16+ image encoder is gated: request access to "

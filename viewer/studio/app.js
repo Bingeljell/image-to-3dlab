@@ -20,7 +20,7 @@ import { modelChoices, activeChoice } from './model-switch.js';
 import { thumbFile, createThumbCache, createThumbQueue } from './model-thumbs.js';
 import { createThumbnailRenderer } from './model-thumb-renderer.js';
 import { printExportLines, runPrintExport, fetchUltraDetailStatus, startUltraDetail, startUltraBake, startUltraVertexPaint, pollUltraDetail, renderUltraDetailHint, renderUltraDetailBadge } from './ultra_detail.js';
-import { parseRoute, routeHash, libraryCardMeta } from './views.js';
+import { parseRoute, routeHash, libraryCardMeta, journeySteps, defaultActiveStep, journeyNextHint } from './views.js';
 
 const $ = (id) => document.getElementById(id);
 const LOGO = './studio/mark.svg';
@@ -28,11 +28,13 @@ installTooltips();
 const libraryRoot = $('libraryView');
 let activeView = 'library';
 let activeCreate = false;
+let activeStep = null;
 
 function setView(view, { hash = null, isCreate = false } = {}) {
   activeView = view;
   activeCreate = isCreate;
   document.body.dataset.view = view;
+  document.body.classList.toggle('is-create', isCreate);
   $('libraryView').hidden = view !== 'library';
   $('workspaceView').hidden = view !== 'workspace';
   $('navLibrary').setAttribute('aria-current', view === 'library' ? 'page' : 'false');
@@ -204,50 +206,151 @@ function summaries(asset) {
 function renderSteps(asset) {
   closeBrushStage($('stage'));   // a brush layer belongs to the panel being replaced
   $('sideKind').textContent = { 'prop set': 'Prop set', prop: 'Prop', character: 'Character', model: '3D model', picture: 'Picture' }[asset.kind] || '';
-  const total = stepCount(asset), sum = summaries(asset);
-  $('steps').innerHTML = STEPS.map((step, i) => {
-    if (i >= total) return `<li class="step na"><header><span class="dot">–</span><span><h3>${step.label}</h3><div class="sum">Not needed for props</div></span></header></li>`;
-    const state = stepState(asset, step.id);
-    const dot = state === 'done' ? '✓' : i + 1;
-    // a finished model can be finished again at another detail level; a rigged one gets more moves
-    const redo = state === 'done' && ({
-      // a picture no model is made from yet can still be fixed with the brush
-      picture: !!asset.prompt || (!!asset.picture && (!asset.model || !!asset.back || !!frontBack?.ready)), model: !!asset.picture && !!engines.length, finished: asset.kind !== 'prop set',
-      rigged: asset.kind !== 'prop set', animated: true,
-    }[step.id]);
-    const body = state === 'now' || redo ? `<div class="body">${stepBody(step.id, asset, ctx)}</div>` : '';
-    return `<li class="step ${state}" data-step="${step.id}"><header><span class="dot">${dot}</span><span style="min-width:0"><h3>${step.label}</h3>${state === 'done' ? `<div class="sum">${escape(sum[step.id])}${stepLink(asset, step.id)}</div>` : ''}</span>${state === 'done' && asset.timings?.[step.id] ? `<span class="time">${duration(asset.timings[step.id])}</span>` : ''}</header>${body}</li>`;
+  const list = journeySteps(asset);
+  const sum = summaries(asset);
+  if (!activeStep || !list.some((s) => s.id === activeStep)) activeStep = defaultActiveStep(asset);
+  const currentMeta = list.find((s) => s.id === activeStep) || list[0];
+
+  // Left journey rail
+  $('journeySteps').innerHTML = list.map((step) => {
+    const isCurrent = step.id === currentMeta.id;
+    const dot = step.state === 'done' ? '✓' : step.number;
+    const sub = step.id === 'skins'
+      ? ((asset.skins || []).length ? `${asset.skins.length} skin${asset.skins.length === 1 ? '' : 's'}` : 'Optional')
+      : step.state === 'done'
+        ? (sum[step.id] || 'Done')
+        : step.state === 'now' ? 'Ready' : 'Waiting';
+    return `<li><button type="button" class="j-step ${step.state}" data-jstep="${escape(step.id)}" aria-current="${isCurrent ? 'step' : 'false'}">
+      <span class="j-num" aria-hidden="true">${dot}</span>
+      <span class="j-text"><span class="j-label">${escape(step.label)}</span><span class="j-sub">${escape(sub)}</span></span>
+    </button></li>`;
   }).join('');
-  $('steps').querySelectorAll('.step').forEach((card) => {
-    if (card.querySelector('.body [data-run]')) wireStep(card, card.dataset.step, asset, ctx);
-    wireBrush(card, asset, ctx);
-    wireVersions(card, asset, ctx);
-    card.querySelector('[data-newpicture]')?.addEventListener('click', () => openCreateSheet({
-      text: asset.prompt, want: retryWant(asset.picture_want, asset.kind),
-      pictureSettings: asset.picture_settings,
+  const nextHint = journeyNextHint(asset);
+  $('journeyNext').textContent = nextHint;
+  $('journeyNext').hidden = !nextHint;
+
+  // Stage step banner
+  $('stageBannerTitle').textContent = currentMeta.label;
+  $('stageBannerSub').textContent = currentMeta.optional ? 'Optional' : `Step ${currentMeta.number} of ${currentMeta.total}`;
+  $('stageBanner').hidden = false;
+
+  // Right detail rail: focused on ONLY the selected step
+  $('stepHeading').textContent = currentMeta.label;
+  $('stepWhy').textContent = currentMeta.why || '';
+  $('stepWhy').hidden = !currentMeta.why;
+
+  if (currentMeta.id === 'skins') {
+    $('steps').innerHTML = '';
+    mountSkins($('steps'), asset, skinCtx);
+    $('stepNextRow').hidden = true;
+  } else {
+    const step = currentMeta;
+    const state = step.state;
+    const dot = state === 'done' ? '✓' : step.number;
+    const redo = state === 'done' && ({
+      picture: !!asset.prompt || (!!asset.picture && (!asset.model || !!asset.back || !!frontBack?.ready)),
+      model: !!asset.picture && !!engines.length,
+      finished: asset.kind !== 'prop set',
+      rigged: asset.kind !== 'prop set',
+      animated: true,
+    }[step.id]);
+    const body = state === 'now' || redo
+      ? `<div class="body">${stepBody(step.id, asset, ctx)}</div>`
+      : state === 'later'
+        ? '<div class="body"><p class="hint">Finish the earlier step first, then come back here.</p></div>'
+        : '';
+    $('steps').innerHTML = `<li class="step ${state}" data-step="${step.id}"><header><span class="dot">${dot}</span><span style="min-width:0"><h3>${escape(step.label)}</h3>${state === 'done' ? `<div class="sum">${escape(sum[step.id])}${stepLink(asset, step.id)}</div>` : `<div class="sum">${state === 'now' ? 'Ready to run' : 'Waiting on earlier step'}</div>`}</span>${state === 'done' && asset.timings?.[step.id] ? `<span class="time">${duration(asset.timings[step.id])}</span>` : ''}</header>${body}</li>`;
+    const card = $('steps').querySelector('.step');
+    if (card) {
+      if (card.querySelector('.body [data-run]')) wireStep(card, card.dataset.step, asset, ctx);
+      wireBrush(card, asset, ctx);
+      wireVersions(card, asset, ctx);
+      card.querySelector('[data-newpicture]')?.addEventListener('click', () => openCreateSheet({
+        text: asset.prompt, want: retryWant(asset.picture_want, asset.kind),
+        pictureSettings: asset.picture_settings,
+      }));
+    }
+    $('steps').querySelector('[data-pictures]')?.addEventListener('click', () => {
+      if (viewingPictures) { show(asset, { keepStep: true }); return; }
+      viewingPictures = true;
+      viewingStep = null;
+      viewer.setClips([]);
+      viewer.showImage(fresh(asset.picture), 'What the model was made from.', freshBack(asset),
+        undefined, freshSides(asset));
+      renderSteps(asset);
+    });
+    $('steps').querySelectorAll('[data-viewstep]').forEach((button) => button.addEventListener('click', () => {
+      showStep(asset, button.dataset.viewstep);
     }));
-  });
-  $('steps').querySelector('[data-pictures]')?.addEventListener('click', () => {
-    if (viewingPictures) { show(asset); return; }
-    viewingPictures = true;
-    viewingStep = null;
-    viewer.setClips([]);
-    // the back keeps its name when drawn again, so ask past the browser's copy
-    viewer.showImage(fresh(asset.picture), 'What the model was made from.', freshBack(asset),
-      undefined, freshSides(asset));
-    renderSteps(asset);
-  });
-  $('steps').querySelectorAll('[data-viewstep]').forEach((button) => button.addEventListener('click', () => {
-    showStep(asset, button.dataset.viewstep);
-  }));
+
+    // Next step CTA button in right rail when current step is done
+    const nextInList = list[list.findIndex((s) => s.id === step.id) + 1];
+    if (state === 'done' && nextInList) {
+      $('stepNextBtn').textContent = `Next: ${nextInList.label}`;
+      $('stepNextBtn').dataset.nextStep = nextInList.id;
+      $('stepNextRow').hidden = false;
+    } else {
+      $('stepNextRow').hidden = true;
+    }
+  }
+
   const skin = viewingSkin && (asset.skins || []).find((k) => k.id === viewingSkin);
   // a character wearing a skin: the move picker points the download at the dressed move
   if (!(skin && asset.rigged && asset.clips.length)) {
     setDownload(skin ? skin.file : viewingStep ? stepFile(asset, viewingStep) : displayModel(asset));
   }
   renderModelSwitch(asset);
-  mountSkins($('steps'), asset, skinCtx);
 }
+
+function selectWorkspaceStep(stepId) {
+  if (!current || viewingMaking) return;
+  activeStep = stepId;
+  const keepCamera = !viewingPictures && !viewingMaking;
+  if (stepId === 'picture' && canViewPictures(current)) {
+    viewingPictures = true;
+    viewingStep = null;
+    viewingSkin = null;
+    viewer.setClips([]);
+    viewer.showImage(fresh(current.picture), 'What the model was made from.', freshBack(current), undefined, freshSides(current));
+    renderSteps(current);
+    return;
+  }
+  viewingPictures = false;
+  if (stepId === 'animated' && current.kind === 'character' && current.clips.length) {
+    viewingStep = null;
+    viewingSkin = null;
+    viewer.setFacing(current.facing);
+    const prefer = [playNext, 'idle', 'walk'].map((name) => current.clips.findIndex((c) => c.name === name)).find((i) => i >= 0);
+    viewer.setClips(current.clips.map((c) => ({ name: c.name.replace(/_/g, ' '), url: url(c.file), file: c.file })), { restUrl: url(current.rigged), index: prefer ?? 0, keepCamera });
+    renderSteps(current);
+    return;
+  }
+  const file = stepFile(current, stepId);
+  if (file) {
+    viewingStep = file === displayModel(current) ? null : stepId;
+    viewingSkin = null;
+    viewer.setFacing(stepId === 'rigged' ? current.facing : null);
+    viewer.setClips([]);
+    viewer.load(url(file), { label: `${current.name} · ${stepId}`, keepCamera });
+    renderSteps(current);
+    setDownload(file);
+    return;
+  }
+  renderSteps(current);
+}
+
+$('journeySteps').addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-jstep]');
+  if (btn) selectWorkspaceStep(btn.dataset.jstep);
+});
+$('stepNextBtn').addEventListener('click', () => {
+  const nextId = $('stepNextBtn').dataset.nextStep;
+  if (nextId) selectWorkspaceStep(nextId);
+});
+$('journeyExport').addEventListener('click', () => {
+  const dl = $('download');
+  if (!dl.hidden) dl.click();
+});
 
 // what the Skins card needs from the page (viewer/studio/skins.js)
 const skinCtx = {
@@ -345,6 +448,7 @@ function showStep(asset, stepId) {
 function setDownload(file) {
   const download = $('download');
   download.hidden = !file;
+  $('journeyExport').disabled = !file;
   if (file) { download.href = url(file); download.setAttribute('download', fileName(file)); }
   showModelInfo(file);
 }
@@ -682,7 +786,7 @@ const ctx = {
   },
 };
 
-function show(asset, { keepCamera = false } = {}) {
+function show(asset, { keepCamera = false, keepStep = false } = {}) {
   closeSheet($('stage'));   // Create/Activity/How to use/About cover the viewer; get them out of the way
   const sameAsset = asset && asset === current;
   current = asset;
@@ -690,6 +794,7 @@ function show(asset, { keepCamera = false } = {}) {
   viewingPictures = false;
   viewingStep = null;
   viewingSkin = null;
+  if (!sameAsset || !keepStep) activeStep = defaultActiveStep(asset);
   if (!sameAsset) $('ultraDetailPanel').open = Boolean(activeUltraDetailJob);
   $('progress').hidden = true;
   if (asset) setView('workspace', { hash: routeHash('workspace', asset.id) });
@@ -698,8 +803,11 @@ function show(asset, { keepCamera = false } = {}) {
   $('vTitle').classList.toggle('long', (asset?.name ?? '').length > 60);
   $('vMeta').textContent = asset ? statusText(asset) : '';
   if (!asset) {
-    viewer.showEmpty('Nothing to show yet. Pick an asset on the left.');
+    viewer.showEmpty('Nothing to show yet. Pick an asset from your Library.');
+    $('journeySteps').innerHTML = '';
+    $('stageBanner').hidden = true;
     $('steps').innerHTML = '';
+    $('stepNextRow').hidden = true;
     renderModelSwitch(null);
     return;
   }
@@ -989,6 +1097,18 @@ function showMaking() {
   viewer.setFacing(null);  // a run in progress shows its files as they come
   setDownload(null);
   $('sideKind').textContent = { character: 'Character', prop: 'Prop', set: 'Prop set', picture: 'Picture' }[making.plan.want] || '';
+  $('stepHeading').textContent = 'Building…';
+  $('stepWhy').hidden = true;
+  $('stepNextRow').hidden = true;
+  $('stageBannerTitle').textContent = STEP_LABELS[making.current] || 'Starting';
+  $('stageBannerSub').textContent = `Step ${Math.min(making.done.length + 1, making.plan.steps.length)} of ${making.plan.steps.length}`;
+  $('stageBanner').hidden = false;
+  $('journeySteps').innerHTML = making.plan.steps.map((step, i) => {
+    const state = making.done.includes(step) ? 'done' : step === making.current ? 'now' : 'later';
+    const dot = state === 'done' ? '✓' : making.cancelled && step === making.current ? '–' : making.failed && step === making.current ? '■' : i + 1;
+    const sum = state === 'done' ? (duration(making.seconds?.[step]) || 'Done') : state === 'now' ? (making.cancelled ? 'Cancelled' : making.failed ? 'Stopped' : 'Running…') : 'Waiting';
+    return `<li><div class="j-step ${state}" aria-current="${step === making.current ? 'step' : 'false'}"><span class="j-num">${dot}</span><span class="j-text"><span class="j-label">${STEP_LABELS[step]}</span><span class="j-sub">${sum}</span></span></div></li>`;
+  }).join('');
   $('steps').innerHTML = making.plan.steps.map((step, i) => {
     const state = making.done.includes(step) ? 'done' : step === making.current ? 'now' : 'later';
     const dot = state === 'done' ? '✓' : making.cancelled && step === making.current ? '–' : making.failed && step === making.current ? '■' : i + 1;

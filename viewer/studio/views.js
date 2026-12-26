@@ -1,7 +1,64 @@
 // Pure view-routing and Library card metadata helpers for the Studio.
 // No DOM here, so Node tests import this exact file.
 
-import { doneCount, engineOf, linkedAssetId, statusText, stepCount } from './library.js';
+import { doneCount, engineOf, linkedAssetId, nextStep, statusText, stepCount, stepState, STEPS } from './library.js';
+import { canSkin } from './skins.js';
+
+const STEP_WHY = {
+  picture: 'The front and back pictures your 3D model is built from.',
+  model: 'Turns your picture into a textured 3D sculpt.',
+  finished: 'Cleans up the mesh, sets the triangle budget, and bakes sharp textures.',
+  rigged: 'Places a skeleton inside your character so it can bend and move.',
+  animated: 'Adds preset animations you can preview and export.',
+  skins: 'Repaints your finished model with a brand-new outfit or look.',
+};
+
+/** Ordered journey steps for the left rail of the Asset Workspace. */
+export function journeySteps(asset) {
+  const total = stepCount(asset);
+  const core = STEPS.slice(0, total).map((step, i) => ({
+    id: step.id,
+    label: step.id === 'finished' && asset.kind === 'prop set' ? 'Split props' : step.label,
+    why: step.id === 'finished' && asset.kind === 'prop set'
+      ? 'Cuts the prop sheet into separate game-ready models.'
+      : STEP_WHY[step.id],
+    state: stepState(asset, step.id),
+    number: i + 1,
+    total,
+    optional: false,
+  }));
+  if (canSkin(asset)) {
+    const count = (asset.skins || []).length;
+    core.push({
+      id: 'skins',
+      label: 'Skins',
+      why: STEP_WHY.skins,
+      state: count ? 'done' : 'optional',
+      number: total + 1,
+      total,
+      optional: true,
+    });
+  }
+  return core;
+}
+
+/** Which step to focus when opening an asset: the furthest completed step, or the first ready step. */
+export function defaultActiveStep(asset) {
+  if (!asset) return 'picture';
+  const list = journeySteps(asset).filter((s) => !s.optional);
+  const done = list.filter((s) => s.state === 'done');
+  if (done.length) return done[done.length - 1].id;
+  return list.find((s) => s.state === 'now')?.id || list[0]?.id || 'picture';
+}
+
+/** Next actionable step after the current asset state, or null when finished. */
+export function journeyNextHint(asset) {
+  if (!asset) return '';
+  const nxt = nextStep(asset);
+  if (!nxt) return 'Ready to export';
+  const label = nxt.id === 'finished' && asset.kind === 'prop set' ? 'Split props' : nxt.label;
+  return `Next: ${label}`;
+}
 
 /** Parse the URL hash into a Studio route. Supports existing `#asset=<id>` links. */
 export function parseRoute(hash = '') {

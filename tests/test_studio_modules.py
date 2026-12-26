@@ -2140,3 +2140,22 @@ def test_library_preview_dialog_elements_exist():
     html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
     for elem_id in ("libraryPreview", "previewTitle", "previewStage", "previewCloseBtn", "previewOpenBtn"):
         assert f'id="{elem_id}"' in html, elem_id
+
+
+@needs_node
+def test_journey_steps_and_default_focus_match_asset_progress():
+    pixal_knight = {**KNIGHT, "model": "a/k__pixal3d__.glb", "skins": [{"id": "s1"}]}
+    out = _run("views.js", f"""
+      const [knight, fox, sheet, pixal] = {json.dumps([KNIGHT, FOX, SHEET, pixal_knight])};
+      console.log(JSON.stringify({{
+        knightSteps: m.journeySteps(knight).map(s => [s.id, s.state]),
+        pixalHasSkins: m.journeySteps(pixal).some(s => s.id === 'skins'),
+        sheetSteps: m.journeySteps(sheet).map(s => [s.id, s.label]),
+        defaults: [m.defaultActiveStep(knight), m.defaultActiveStep(fox), m.defaultActiveStep(sheet)],
+        hints: [m.journeyNextHint(knight), m.journeyNextHint(fox)],
+      }}));""")
+    assert out["knightSteps"] == [["picture", "done"], ["model", "done"], ["finished", "done"], ["rigged", "done"], ["animated", "done"]]
+    assert out["pixalHasSkins"] is True
+    assert out["sheetSteps"] == [["picture", "Picture"], ["model", "3D model"], ["finished", "Split props"]]
+    assert out["defaults"] == ["animated", "picture", "finished"]
+    assert out["hints"] == ["Ready to export", "Next: 3D model"]

@@ -72,23 +72,45 @@
 </section>
 
 <div class="studio" id="workspaceView" hidden>
+  <aside class="col journey" id="journeyRail" aria-label="Asset steps">
+    <div class="journey-head">
+      <button type="button" class="ghost small" id="backToLibrary">← Library</button>
+      <span class="meta" id="sideKind"></span>
+    </div>
+    <div class="journey-caption">Your asset</div>
+    <ol class="journey-steps" id="journeySteps"></ol>
+    <div class="journey-foot">
+      <p class="journey-next" id="journeyNext" hidden></p>
+      <button type="button" class="primary journey-export" id="journeyExport" disabled>Export</button>
+    </div>
+  </aside>
+
   <main class="col stage" id="stage" aria-label="3D viewer">
+    <div class="stage-banner" id="stageBanner" hidden>
+      <strong id="stageBannerTitle"></strong>
+      <small id="stageBannerSub"></small>
+    </div>
     <div class="hud tl">
-      <div class="hud-top-row">
-        <button type="button" class="ghost small back-lib-btn" id="backToLibrary">← Library</button>
-        <div><div class="title" id="vTitle"></div><div class="meta" id="vMeta"></div></div>
-      </div>
-      <div class="model-switch" id="modelSwitch" role="group" aria-label="Which model to show" hidden></div></div>
+      <div class="title" id="vTitle"></div>
+      <div class="meta" id="vMeta"></div>
+      <div class="model-switch" id="modelSwitch" role="group" aria-label="Which model to show" hidden></div>
+    </div>
     <div class="progress" id="progress" hidden aria-live="polite"></div>
   </main>
 
-  <aside class="col side" aria-label="Steps">
-    <div class="side-head"><h2>Steps</h2><span class="side-right"><span class="meta" id="sideKind"></span>
+  <aside class="col side" aria-label="Step details">
+    <div class="side-head"><h2 id="stepHeading">Steps</h2><span class="side-right">
       <button class="ghost small tip-left" id="mainBtn" data-tip="Mark this version as the main one: the one to export and use in your game." hidden>☆ Main</button>
       <button class="ghost small tip-left" id="deleteBtn" data-tip="Delete this version from your disk. You will be asked first." hidden>Delete</button>
       <button class="ghost small tip-left" id="hideBtn" data-tip="Hide from the Library. Nothing is deleted; turn on Show hidden to see it again." hidden>Hide</button></span></div>
     <div class="delbar" id="deleteBar" role="alertdialog" aria-live="polite" hidden></div>
-    <div class="scroll"><ol class="steps" id="steps"></ol></div>
+    <div class="scroll">
+      <p class="step-why" id="stepWhy" hidden></p>
+      <ol class="steps focused-step" id="steps"></ol>
+      <div class="step-next-row" id="stepNextRow" hidden>
+        <button type="button" class="primary" id="stepNextBtn"></button>
+      </div>
+    </div>
     <div class="side-foot">
       <section class="file-card" id="fileCard" hidden aria-label="This model">
         <h3>This model</h3>

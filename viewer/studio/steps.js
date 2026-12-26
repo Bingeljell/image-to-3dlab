@@ -58,7 +58,7 @@ export function stepBody(stepId, asset, ctx) {
   if (stepId === 'finished') {
     const hero = heroCard(asset);
     const photo = asset.picture
-      ? '<label class="check"><input type="checkbox" data-k="photo" checked><span>Pixel Match <span class="hint">keeps your picture\'s sharp details on the front</span></span></label>'
+      ? '<label class="check"><input type="checkbox" data-k="photo" checked><span>Pixel Match <span class="hint">keeps your picture\'s sharp details on the model</span></span></label>'
       : '<p class="hint">No picture on disk for this model, so Pixel Match is skipped: Finish cleans up the mesh and re-bakes its own texture.</p>';
     const skipped = !asset.finished && asset.rigged
       ? '<p class="hint">Skipped so far. Finishing now makes a new finished model; rig it again to use it.</p>' : '';
@@ -278,12 +278,12 @@ export function heroCard(asset) {
 function finishDetail(asset) {
   const heroOff = heroBlocked(asset);
   return `<div class="detail-cards" role="group" aria-label="Detail presets">
-      <button type="button" class="detail-card" data-detail-card="10000" aria-pressed="false"><b>Light</b><span>10k tris</span><small>Phones &amp; crowds</small></button>
-      <button type="button" class="detail-card" data-detail-card="20000" aria-pressed="true"><b>Game</b><span>20k tris</span><small>Most games</small></button>
-      <button type="button" class="detail-card" data-detail-card="40000" aria-pressed="false"><b>High</b><span>40k tris</span><small>PC &amp; close-ups</small></button>
+      <button type="button" class="detail-card" data-detail-card="10000" aria-pressed="false"><b>Light</b><span>10,000</span><small>Phones &amp; crowds</small></button>
+      <button type="button" class="detail-card" data-detail-card="20000" aria-pressed="true"><b>Game-ready</b><span>20,000</span><small>Most games</small></button>
+      <button type="button" class="detail-card" data-detail-card="40000" aria-pressed="false"><b>More detail</b><span>40,000</span><small>PC &amp; close-ups</small></button>
       <button type="button" class="detail-card" data-detail-card="full" aria-pressed="false"><b>Full detail</b><span>Raw + match</span><small>Renders &amp; stills</small></button>
     </div>
-    <label class="field">Detail preset<select data-k="faces">
+    <label class="field">All presets (incl. High 50k, Hero, Custom)<select data-k="faces">
       <option value="10000">10,000 triangles · light</option>
       <option value="20000" selected>20,000 triangles · game-ready</option>
       <option value="40000">40,000 triangles · more detail</option>

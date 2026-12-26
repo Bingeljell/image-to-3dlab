@@ -28,7 +28,7 @@ export function journeySteps(asset) {
         STEPS[4],
       ];
   const total = baseSteps.length;
-  const paintDone = Boolean((asset.model && !asset.shape_only) || asset.finished || asset.rigged);
+  const paintDone = Boolean(!asset.shape_only && (asset.model || asset.finished || asset.rigged));
   const paintReady = Boolean(asset.shape_only && asset.shape_cache && asset.picture);
 
   const core = baseSteps.map((step, i) => {

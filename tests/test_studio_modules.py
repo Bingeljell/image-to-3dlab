@@ -2399,3 +2399,28 @@ def test_grey_shape_gates_finish_until_painted():
         "paintState": "now",
         "nextHint": "Next: Paint",
     }
+
+
+@needs_node
+def test_rigged_grey_shape_keeps_paint_not_done_and_warns_about_re_rigging():
+    views_url = (REPO / "viewer" / "studio" / "views.js").as_uri()
+    out = _run("steps.js", f"""
+      const views = await import({json.dumps(views_url)});
+      const riggedGrey = {{ id: 'g', kind: 'character', picture: 'p.png', model: 'g__pixal3d__.glb', shape_only: true, shape_cache: 'g.shape.bin', finished: null, rigged: 'animate/g_rigged.glb', clips: [], props: [] }};
+      const steps = views.journeySteps(riggedGrey);
+      const paint = steps.find((s) => s.id === 'paint');
+      const rig = steps.find((s) => s.id === 'rigged');
+      const rigBody = m.stepBody('rigged', riggedGrey, {{ engines: [], presets: [] }});
+      const paintBody = m.stepBody('paint', riggedGrey, {{ engines: [], presets: [] }});
+      console.log(JSON.stringify({{
+        paintState: paint.state,
+        rigState: rig.state,
+        rigWarns: rigBody.includes('painting it later makes a new version that will need rigging again'),
+        paintWarns: paintBody.includes('will need rigging again'),
+      }}));""")
+    assert out == {
+        "paintState": "now",
+        "rigState": "done",
+        "rigWarns": True,
+        "paintWarns": True,
+    }

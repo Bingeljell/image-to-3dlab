@@ -67,7 +67,10 @@ export function stepBody(stepId, asset, ctx) {
   if (stepId === 'paint') {
     if (!asset.model) return '<p class="hint">Build a 3D shape first, then come back here to paint it.</p>';
     if (asset.shape_cache && asset.picture) {
-      const paintBody = `<p class="hint">Paints colour and textures directly onto your saved 3D shape — skips rebuilding geometry.</p>
+      const rigNote = asset.shape_only && asset.rigged
+        ? ' Painting makes a new version from the saved shape; the skeleton does not carry over, so the painted version will need rigging again.'
+        : '';
+      const paintBody = `<p class="hint">Paints colour and textures directly onto your saved 3D shape — skips rebuilding geometry.${rigNote}</p>
         <button class="primary" data-run="paint">${asset.shape_only ? 'Paint this shape' : 'Repaint this shape'}</button>`;
       return asset.shape_only ? paintBody : redoBox('Repaint this shape', 'Paints the saved 3D shape again and keeps the result as a new version.', paintBody);
     }
@@ -108,7 +111,10 @@ export function stepBody(stepId, asset, ctx) {
   }
   if (stepId === 'rigged') {
     const both = asset.finished && asset.model;
-    const body = `<p class="hint">Adds a skeleton so it can move. About a minute. Works best on a character standing in an A-pose (a T-pose works too) with empty hands.</p>
+    const greyNote = asset.shape_only && !asset.finished
+      ? '<p class="hint">This is a grey shape with no paint yet. You can rig it now to test movement — painting it later makes a new version that will need rigging again.</p>'
+      : '';
+    const body = `${greyNote}<p class="hint">Adds a skeleton so it can move. About a minute. Works best on a character standing in an A-pose (a T-pose works too) with empty hands.</p>
       ${both ? '<label class="field">Rig which model<select data-k="rigsource"><option value="finished">The finished model</option><option value="model">The raw model (skips Finish)</option></select></label>' : ''}
       <label class="field">Bone names<select data-k="bonenames"><option value="numbered">Numbered (bone_0, bone_1, …)</option><option value="unity">Unity Humanoid</option></select></label>
       <p class="hint">Going into Unity? Pick Unity Humanoid: Unity then sets the character up by itself, ready for its animations.</p>

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Studio: collapsible bottom-right Model stats HUD** (`viewer/studio.html`, `viewer/studio/app.js`, `viewer/studio/studio.css`): displays triangles, vertices, textures, bones, moves, and file size right in the bottom-right corner of the 3D viewport with a `Hide` / `Model stats` toggle, lifting cleanly above the animation playback bar.
 - **Studio: split 3D shape and Paint steps for Pixal3D and TRELLIS.2** (`viewer/studio/views.js`, `viewer/studio/steps.js`, `viewer/studio/jobs.js`, `viewer/studio/app.js`): adds a dedicated `Paint` step in the journey rail between `3D shape` and `Finish`, offers `Build grey shape (faster)` alongside `Build shape + paint` for Pixal3D and TRELLIS.2, clearly labels combined engines (`Hunyuan3D-MLX`, `SF3D`), and auto-switches to Clay view on `3D shape`.
 - **Studio generate API: `shape_only` and `paint_from` support for Pixal3D and TRELLIS.2** (`viewer/generate_api.py`): validates `shape_only` / `paint_from` safely inside `output/`, passes `--shape-only` / `--reuse-shape` / `--paint-from` to Pixal3D and TRELLIS.2 (Mac/CUDA/ROCm), and preserves `*_shape.pt` caches across cleanup.
 - **Studio API: expose `shape_only`, `shape_cache`, and per-engine `supports_split`** (`viewer/assets_api.py`, `viewer/backend_catalog.py`): lets Studio distinguish grey shape-only models from painted ones, locate `.shape.bin` / `_shape.pt` caches for Paint, and mark Pixal3D and TRELLIS.2 as split-capable engines.

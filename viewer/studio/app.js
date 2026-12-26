@@ -337,6 +337,7 @@ function renderSteps(asset) {
   }
   renderModelSwitch(asset);
   renderSourcePictures(asset);
+  renderStageStats();
 }
 
 let overlaySide = null;
@@ -749,6 +750,18 @@ function setDownload(file) {
 // The stats and path of the file the panel's Download button points at. A newer file wins a
 // race: the answer for one the user has already moved on from is dropped.
 let infoFor = null;
+let stageStatsHidden = false;
+let lastStatsRows = [];
+
+function renderStageStats() {
+  const canShow = lastStatsRows.length > 0 && !viewingPictures && !viewingMaking;
+  $('stageStats').hidden = !canShow || stageStatsHidden;
+  $('stageStatsShow').hidden = !canShow || !stageStatsHidden;
+}
+
+$('stageStatsHide').addEventListener('click', () => { stageStatsHidden = true; renderStageStats(); });
+$('stageStatsShow').addEventListener('click', () => { stageStatsHidden = false; renderStageStats(); });
+
 async function showModelInfo(file) {
   infoFor = file;
   const stats = $('modelStats');
@@ -757,17 +770,25 @@ async function showModelInfo(file) {
   $('robloxResult').hidden = true;
   $('printResult').hidden = true;
   $('ultraDetailPanel').hidden = true;
-  if (!file) return;
+  if (!file) {
+    lastStatsRows = [];
+    renderStageStats();
+    return;
+  }
   const response = await fetch(`/api/model-info?file=${encodeURIComponent(file)}`).catch(() => null);
   const info = response?.ok ? await response.json() : null;
   if (infoFor !== file || !info) return;
   const tips = { Triangles: 'GLB files store triangles only, so there is no quad count.' };
   const rows = statsRows(info.stats);
-  stats.innerHTML = rows.map(([label, value]) => {
+  lastStatsRows = rows;
+  const rowsHtml = rows.map(([label, value]) => {
     const classes = [tips[label] && 'tip-left', label === 'Textures' && 'wide'].filter(Boolean).join(' ');
     return `<div${classes ? ` class="${classes}"` : ''}${tips[label] ? ` data-tip="${escape(tips[label])}"` : ''}><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`;
   }).join('');
+  stats.innerHTML = rowsHtml;
   stats.hidden = !info.stats;
+  $('stageStatsList').innerHTML = rowsHtml;
+  renderStageStats();
   const summaryBits = rows
     .filter(([label]) => label === 'Triangles' || label === 'File size')
     .map(([label, v]) => (label === 'Triangles' ? `${v} triangles` : v));

@@ -2211,6 +2211,12 @@ def test_ultra_detail_panel_lives_in_step_slot_not_export_card():
     assert "min Mac" not in html
 
 
+def test_collapsible_stage_stats_hud_elements_exist():
+    html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
+    for elem_id in ("stageStats", "stageStatsList", "stageStatsHide", "stageStatsShow"):
+        assert f'id="{elem_id}"' in html, elem_id
+
+
 @needs_node
 def test_compare_helpers_clamp_opacity_and_collect_source_pictures_and_targets():
     out = _run("compare.js", f"""

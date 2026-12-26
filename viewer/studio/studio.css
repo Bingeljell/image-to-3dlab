@@ -114,10 +114,21 @@ body.is-create .journey, body.is-create .side { display: none; }
 .overlay-controls { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--ember); background: rgb(23 18 15 / .92); backdrop-filter: blur(8px); font-size: 13px; }
 .overlay-controls label { display: inline-flex; align-items: center; gap: 8px; color: var(--ash); }
 .overlay-controls input[type="range"] { width: 110px; accent-color: var(--ember); }
-.original-inset { position: absolute; right: 16px; bottom: 84px; z-index: 7; width: 210px; border-radius: 12px; border: 1px solid var(--line-hi); background: rgb(23 18 15 / .94); box-shadow: 0 12px 32px rgb(0 0 0 / .55); overflow: hidden; }
+.original-inset { position: absolute; right: 16px; top: 150px; z-index: 7; width: 210px; border-radius: 12px; border: 1px solid var(--line-hi); background: rgb(23 18 15 / .94); box-shadow: 0 12px 32px rgb(0 0 0 / .55); overflow: hidden; }
 .original-inset-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--ash); cursor: move; user-select: none; }
 .original-inset-body { padding: 8px; background: #120e0c; display: grid; place-items: center; }
 .original-inset-body img { width: 100%; max-height: 220px; object-fit: contain; display: block; border-radius: 6px; }
+
+/* Bottom-right collapsible Model stats HUD */
+.stage-stats { position: absolute; right: 16px; bottom: 18px; z-index: 6; min-width: 210px; max-width: 260px; padding: 10px 12px 8px; border-radius: 10px; border: 1px solid var(--line-hi); background: rgb(20 16 14 / .88); backdrop-filter: blur(8px); box-shadow: 0 8px 24px rgb(0 0 0 / .45); display: grid; gap: 6px; }
+.stage-stats-list { margin: 0; display: grid; gap: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.stage-stats-list > div { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+.stage-stats-list dt { color: var(--ash); }
+.stage-stats-list dd { margin: 0; color: var(--bone); font-family: var(--f-num); font-weight: 500; text-align: right; }
+.stage-stats-foot { display: flex; justify-content: flex-end; padding-top: 4px; border-top: 1px solid var(--line); }
+.stage-stats-show { position: absolute; right: 16px; bottom: 18px; z-index: 6; background: rgb(20 16 14 / .88); backdrop-filter: blur(8px); }
+.stage:has(.sv-clips:not([hidden])) .stage-stats,
+.stage:has(.sv-clips:not([hidden])) .stage-stats-show { bottom: 84px; }
 
 /* Compare: live 3D split-screen drag wipe */
 .compare-stage { position: absolute; inset: 0; z-index: 3; pointer-events: none; clip-path: inset(0 0 0 var(--wipe, 50%)); }

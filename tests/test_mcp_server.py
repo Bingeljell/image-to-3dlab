@@ -291,6 +291,39 @@ def test_continuing_an_older_version_points_at_the_newer_one(studio):
     assert "eeeeeeeeeeee" in out["newer_version"] and "Version 2" in out["newer_version"]
 
 
+# The 2026-12-22 mage: an uploaded GLB that came with its skeleton and moves, so no picture or model is on record.
+MAGE = {"id": "ffffffffffff", "name": "mage", "kind": "character", "stage": "rigged", "updated": 0,
+        "rigged": "animate/m/m_rigged.glb", "clips": [], "props": []}
+MAGE_WITH_MOVES = {**MAGE, "stage": "animated", "clips": [{"name": "idle", "file": "animate/m/m_idle.glb"}]}
+
+
+@pytest.mark.parametrize("mage", [MAGE, MAGE_WITH_MOVES], ids=["no moves yet", "has moves"])
+def test_an_uploaded_rigged_character_gets_a_move_without_being_rebuilt(studio, mage):
+    studio.http.assets = [mage]
+    out = ms.continue_asset(studio, asset_id=mage["id"], up_to="animated", move="wave")
+    form = sent(studio)
+    assert out["steps"] == json.loads(form["steps"]) == ["animated"]
+    assert json.loads(form["made"]) == {"rigged": "animate/m/m_rigged.glb"}
+
+
+@pytest.mark.parametrize("want", ["character", "prop"])
+@pytest.mark.parametrize("up_to", ["picture", "back", "model", "finished", "rigged"])
+def test_steps_before_the_furthest_one_reached_never_run(up_to, want):
+    for asset in (MAGE, MAGE_WITH_MOVES):
+        assert ms.continue_steps(asset, want, up_to, True) == []
+
+
+def test_an_uploaded_model_goes_on_from_the_model():
+    upload = {"model": "u/u.glb", "clips": [], "props": []}
+    assert ms.continue_steps(upload, "character", None, True) == ["finished", "rigged", "animated"]
+
+
+def test_a_split_prop_sheet_can_still_be_finished_as_one_prop():
+    sheet = {"picture": "images/s.png", "model": "s/s.glb", "clips": [], "props": [{"name": "axe"}]}
+    assert ms.continue_steps(sheet, "set", None, True) == []
+    assert ms.continue_steps(sheet, "prop", None, True) == ["finished"]
+
+
 def test_nothing_to_do_sends_nothing(studio):
     out = ms.continue_asset(studio, asset_id=KNIGHT["id"], up_to="finished")
     assert "nothing_to_do" in out and studio.http.posts == []

@@ -316,6 +316,57 @@ class TestParseInputs:
         assert addons.parse_inputs({"flag": "true"}, tool)["flag"] is True
         assert addons.parse_inputs({"flag": "no"}, tool)["flag"] is False
 
+    @staticmethod
+    def one_input(**spec):
+        data = manifest()
+        data["tools"][0]["inputs"] = [{"id": "it", "label": "It", **spec}]
+        return addons.tool_from_dict(data["tools"][0])
+
+    @pytest.mark.parametrize(("spec", "real", "text"), [
+        ({"type": "number"}, 12, "12"),
+        ({"type": "number"}, 1.2, "1.2"),
+        ({"type": "number"}, -0.5, "-0.5"),
+        ({"type": "toggle"}, True, "true"),
+        ({"type": "toggle"}, False, "false"),
+        ({"type": "toggle"}, 1, "1"),
+        ({"type": "toggle"}, 0, "0"),
+        ({"type": "text"}, 7, "7"),
+        ({"type": "text"}, True, "true"),
+        ({"type": "choice", "choices": ["512", "1024"]}, 512, "512"),
+    ])
+    def test_a_real_value_reads_like_its_text_form(self, spec, real, text):
+        tool = self.one_input(**spec)
+        got, expected = (addons.parse_inputs({"it": v}, tool)["it"] for v in (real, text))
+        assert got == expected and type(got) is type(expected)
+
+    @pytest.mark.parametrize("value", [True, False, "true"])
+    def test_true_or_false_is_not_a_number(self, value):
+        with pytest.raises(ValueError, match="'it' must be a number"):
+            addons.parse_inputs({"it": value}, self.one_input(type="number"))
+
+    @pytest.mark.parametrize("value", [2, 1.5, "maybe"])
+    def test_other_numbers_are_not_a_toggle(self, value):
+        with pytest.raises(ValueError, match="'it' must be true or false"):
+            addons.parse_inputs({"it": value}, self.one_input(type="toggle"))
+
+    @pytest.mark.parametrize("input_type", ["number", "toggle", "text", "choice", "picture", "model"])
+    @pytest.mark.parametrize("value", [None, [1], {"a": 1}])
+    def test_a_list_or_nothing_is_refused_in_plain_words(self, input_type, value, tmp_path):
+        tool = self.one_input(type=input_type, choices=["a"])
+        with pytest.raises(ValueError, match="'it' must be text, a number, or true or false"):
+            addons.parse_inputs({"it": value}, tool, cwd=tmp_path)
+
+    @pytest.mark.parametrize("value", [5, True])
+    def test_a_number_is_not_a_picture(self, value, tmp_path):
+        with pytest.raises(ValueError, match="'it' file does not exist"):
+            addons.parse_inputs({"it": value}, self.one_input(type="picture"), cwd=tmp_path)
+
+    def test_a_real_number_is_held_to_the_same_limits(self):
+        tool = self.one_input(type="number", min=1, max=2)
+        for value in (3.5, "3.5"):
+            with pytest.raises(ValueError, match="at most 2"):
+                addons.build_command(tool, addons.parse_inputs({"it": value}, tool), out_dir="o", blender="b")
+
     def test_picture_resolves_and_checks_exists(self, tmp_path):
         picture = tmp_path / "photo.png"
         picture.write_text("png", encoding="utf-8")

@@ -123,20 +123,23 @@ LICENSE_URL = PROFILE.license_url
 def manifest(image: Path, output: Path, *, res: int, seed: int, fov: float, gss: float,
              gsh: float | None, matted: bool, matted_here: bool,
              seconds: float, steps: int = DEFAULT_STEPS,
-             matte_model: str | None = None) -> dict[str, object]:
+             matte_model: str | None = None, shape_only: bool = False) -> dict[str, object]:
     """The run's provenance record, written beside the GLB as `<output>.provenance.json`.
 
     Same place and shape as the Hunyuan route's manifest, so the viewer serves it as the
     job's manifest without special-casing, plus the licence and file hashes.
     """
+    params: dict[str, object] = {"res": res, "seed": seed, "fov": fov, "gss": gss, "gsh": gsh,
+                                 "matted": matted, "steps": steps}
+    if shape_only:
+        params["shape_only"] = True
     return {
         "schema_version": 1,
         "backend": "pixal3d",
         "input": {"path": str(image), "sha256": sha256_file(image)},
         "output": {"path": str(output), "sha256": sha256_file(output),
                    "classification": PROFILE.classification},
-        "parameters": {"res": res, "seed": seed, "fov": fov, "gss": gss, "gsh": gsh,
-                       "matted": matted, "steps": steps},
+        "parameters": params,
         "license": {"name": LICENSE_NAME, "url": LICENSE_URL},
         "components": [{
             "component": f"rembg/{matte_model}",
@@ -288,13 +291,16 @@ def write_front_back_views(front, back, model_dir: Path, paint_dir: Path) -> Non
 
 def build_multiview_command(views: Path, output: Path, res: int, seed: int,
                             models: Path = MV_MODELS, cli: Path = CLI,
-                            gss: float = DEFAULT_GSS, gsh: float | None = None) -> list[str]:
+                            gss: float = DEFAULT_GSS, gsh: float | None = None,
+                            shape_only: bool = False) -> list[str]:
     """The `trellis-cli` invocation for a front + back run: cameras come from `views`."""
     command = [str(cli), "--views", str(views), "--models", str(models),
                "--pixal3d-weights", "mv", "--res", str(res), "--seed", str(seed),
                "--gss", str(gss)]
     if gsh is not None:
         command += ["--gsh", str(gsh)]
+    if shape_only:
+        command.append("--no-texture")
     return command + [str(output)]
 
 
@@ -400,6 +406,7 @@ def build_command(
     image: Path, output: Path, res: int, seed: int, fov: float,
     models: Path = MODELS, cli: Path = CLI, matted: bool = True,
     gss: float = DEFAULT_GSS, gsh: float | None = None,
+    shape_only: bool = False,
 ) -> list[str]:
     """The `trellis-cli` invocation.
 
@@ -427,6 +434,8 @@ def build_command(
     ]
     if gsh is not None:
         command += ["--gsh", str(gsh)]
+    if shape_only:
+        command.append("--no-texture")
     return command + [str(output)]
 
 
@@ -694,12 +703,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
              "pictures (same pose, same front/back setup as the run that saved it). Same "
              "mesh and UVs, so the new paint is a skin for the old model",
     )
+    parser.add_argument(
+        "--shape-only", action="store_true",
+        help="build the grey 3D geometry only (skips texture flow and baking) and save "
+             "<output>.shape.bin so Paint can texture the exact same shape later",
+    )
     return parser.parse_args(argv)
 
 
 def main() -> int:
     args = parse_args()
 
+    if args.shape_only and args.reuse_shape is not None:
+        raise SystemExit("--shape-only and --reuse-shape cannot be used together")
     problem = views_problem(args.back, args.right, args.left)
     if problem:
         raise SystemExit(problem)
@@ -784,19 +800,22 @@ def main() -> int:
             print("[pixal3d] four views: Finish leaves Pixel Match off for this model (the paint can "
                   "drift); --pixel-match here or in retopo_repaint.py turns it on", flush=True)
         command = build_multiview_command(model_views, args.output, args.res, args.seed,
-                                          args.models, args.cli, args.gss, args.gsh)
+                                          args.models, args.cli, args.gss, args.gsh,
+                                          shape_only=args.shape_only)
         print(f"[pixal3d] {' + '.join(side for side in SIDE_ORDER if side in cuts)}: "
               f"{image.name} + {back.name}", flush=True)
     else:
         command = build_command(
             image, args.output, args.res, args.seed, args.fov,
             args.models, args.cli, matted, args.gss, args.gsh,
+            shape_only=args.shape_only,
         )
-    print(f"[pixal3d] res={args.res} seed={args.seed} gss={args.gss} matted={matted}",
+    print(f"[pixal3d] res={args.res} seed={args.seed} gss={args.gss} matted={matted}"
+          f"{' shape_only=True' if args.shape_only else ''}",
           flush=True)
     print(f"[pixal3d] {steps_note}", flush=True)
 
-    dump = args.output.with_suffix(DUMP_SUFFIX) if dump_supported(args.cli) else None
+    dump = args.output.with_suffix(DUMP_SUFFIX) if (not args.shape_only and dump_supported(args.cli)) else None
     if dump is not None:
         command = with_dump(command, dump)
     load_shape = args.reuse_shape.resolve() if args.reuse_shape is not None else None
@@ -835,7 +854,7 @@ def main() -> int:
     record = manifest(args.image, args.output, res=args.res, seed=args.seed, fov=args.fov,
                       gss=args.gss, gsh=args.gsh, matted=matted, matted_here=matted_here,
                       matte_model=used_matte,
-                      seconds=seconds, steps=steps)
+                      seconds=seconds, steps=steps, shape_only=args.shape_only)
     if args.back is not None:
         record["back_input"] = {"path": str(args.back), "sha256": sha256_file(args.back)}
         for side in ("right", "left"):

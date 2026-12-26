@@ -2267,3 +2267,15 @@ def test_exiting_compare_restores_active_model():
     app = (REPO / "viewer" / "studio" / "app.js").read_text(encoding="utf-8")
     assert "function stopCompare({ restore = false } = {})" in app
     assert "$('compareClose').addEventListener('click', () => stopCompare({ restore: true }))" in app
+
+
+@needs_node
+def test_model_step_surfaces_engine_picker_and_setup_link():
+    out = _run("steps.js", f"""
+      const fox = {json.dumps(FOX)};
+      const html = m.stepBody('model', fox, {{ engines: [{{ id: 'pixal3d', label: 'Pixal3D', license: 'MIT' }}], presets: [] }});
+      console.log(JSON.stringify({{
+        directSelect: html.includes('<select data-k="engine">') && !html.includes('<details class="adv"><summary>Advanced</summary>'),
+        setupLink: html.includes('./setup.html'),
+      }}));""")
+    assert out == {"directSelect": True, "setupLink": True}

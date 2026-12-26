@@ -40,13 +40,11 @@ export function stepBody(stepId, asset, ctx) {
     if (!asset.picture) return '<p class="hint">This asset has no picture on disk to build from.</p>';
     const [best, ...others] = ctx.engines;
     if (!best) return '<p class="hint">No 3D engine is installed yet. <a href="./setup.html">Install one in Setup</a>.</p>';
-    const body = `<p class="hint">Builds a textured 3D model from the picture. Takes a few minutes.</p>
-      <details class="adv"><summary>Advanced</summary>
-        <label class="field">Engine<select data-k="engine">${[best, ...others].map((e, i) => `<option value="${esc(e.id)}">${i ? '' : 'Best quality: '}${esc(e.label)}</option>`).join('')}</select></label>
-        <p class="hint" data-k="licence">${esc(best.license)}</p>
-      </details>
+    const engineSelect = `<label class="field">3D engine<select data-k="engine">${[best, ...others].map((e, i) => `<option value="${esc(e.id)}">${i ? '' : 'Best quality: '}${esc(e.label)}</option>`).join('')}</select></label>
+      <p class="hint"><span data-k="licence">${esc(best.license)}</span>${others.length ? '' : ' · <a href="./setup.html">Install more engines in Setup</a>'}</p>`;
+    const body = `${asset.model ? '' : '<p class="hint">Builds a textured 3D model from the picture. Takes a few minutes.</p>'}${engineSelect}
       <button class="primary" data-run="model">${asset.model ? 'Make another 3D model' : 'Make 3D model'}</button>`;
-    return asset.model ? redoBox('Make another 3D model', 'Builds a new 3D model from the same picture. It shows up as a new version; the current one is kept.', body) : body;
+    return asset.model ? redoBox('Make another 3D model', 'Builds a new 3D model from the same picture (or with another local engine). Kept as a new version.', body) : body;
   }
   if ((stepId === 'finished') && ctx.blenderReady === false) {
     return `<p class="hint">${asset.kind === 'prop set' ? 'Splitting into props' : 'Finish'} needs Blender, a free app,

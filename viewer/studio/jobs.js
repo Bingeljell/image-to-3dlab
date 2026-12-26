@@ -6,13 +6,21 @@ export const TERMINAL = new Set(['done', 'error', 'cancelled']);
 const STALL_SECONDS = 180;
 
 /** The best ready 3D engine first, then the other ready ones (from GET /api/catalog). */
+const SPLIT_ENGINES = new Set(['pixal3d', 'trellis', 'trellis-space', 'trellis-cuda', 'trellis-rocm']);
+
 export function readyEngines(catalog) {
   return (catalog?.backends || [])
     // The server's state, the same one Setup shows: a built TRELLIS is ready even before its
     // weights arrive (they fetch on first run), so counting files here hid it from the picker.
     .filter((b) => b.kind === '3d' && b.state === 'ready')
     .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99))
-    .map((b) => ({ id: b.id, label: b.label, license: b.license?.name || '', caveat: b.caveat || null }));
+    .map((b) => ({
+      id: b.id,
+      label: b.label,
+      license: b.license?.name || '',
+      caveat: b.caveat || null,
+      supportsSplit: Boolean(b.supports_split ?? SPLIT_ENGINES.has(b.id)),
+    }));
 }
 
 /** Where to poll a job: the start response's status_url, or the conventional path. */

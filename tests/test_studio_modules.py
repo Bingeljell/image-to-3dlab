@@ -2159,13 +2159,32 @@ def test_journey_steps_and_default_focus_match_asset_progress():
         defaults: [m.defaultActiveStep(knight), m.defaultActiveStep(fox), m.defaultActiveStep(sheet)],
         hints: [m.journeyNextHint(knight), m.journeyNextHint(fox)],
       }}));""")
-    assert out["knightSteps"] == [["picture", "done"], ["model", "done"], ["finished", "done"], ["rigged", "done"], ["animated", "done"], ["skins", "later"]]
+    assert out["knightSteps"] == [["picture", "done"], ["model", "done"], ["paint", "done"], ["finished", "done"], ["rigged", "done"], ["animated", "done"], ["skins", "later"]]
     assert out["knightSkins"] == [False, True]
     assert out["pixalSkins"] == [True, "done", None]
     assert out["foxSkins"] == [False, "Finish this model first to make skins."]
     assert out["sheetSteps"] == [["picture", "Picture"], ["model", "3D model"], ["finished", "Split props"]]
     assert out["defaults"] == ["animated", "picture", "finished"]
     assert out["hints"] == ["Ready to export", "Next: 3D model"]
+
+
+@needs_node
+def test_split_shape_and_paint_step_states_and_engine_notes():
+    out = _run("steps.js", f"""
+      const fox = {json.dumps(FOX)};
+      const grey = {{ ...fox, model: 'run/fox__pixal3d__.glb', shape_only: true, shape_cache: 'run/fox__pixal3d__.shape.bin' }};
+      const pixal = {{ id: 'pixal3d', label: 'Pixal3D', license: 'MIT', supportsSplit: true }};
+      const sf3d = {{ id: 'sf3d', label: 'SF3D', license: 'MIT', supportsSplit: false }};
+      console.log(JSON.stringify({{
+        pixalNote: m.engineModeNote(pixal),
+        sf3dNote: m.engineModeNote(sf3d),
+        modelHtml: m.stepBody('model', fox, {{ engines: [pixal, sf3d], presets: [] }}),
+        paintHtml: m.stepBody('paint', grey, {{ engines: [pixal], presets: [] }}),
+      }}));""")
+    assert "grey shape" in out["pixalNote"]
+    assert "one step" in out["sf3dNote"]
+    assert "data-shape-only" in out["modelHtml"]
+    assert 'data-run="paint"' in out["paintHtml"] and "Paint this shape" in out["paintHtml"]
 
 
 @needs_node

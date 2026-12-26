@@ -28,6 +28,19 @@ export function textureSettings(settings) {
   return { texture_size: Number(settings.texture) || 2048, drop_surface_maps: settings.surface === 'drop' };
 }
 
+const SPLIT_ENGINE_IDS = new Set(['pixal3d', 'trellis', 'trellis-space', 'trellis-cuda', 'trellis-rocm']);
+
+export function engineSupportsSplit(engine) {
+  return Boolean(engine && (engine.supportsSplit ?? SPLIT_ENGINE_IDS.has(engine.id)));
+}
+
+export function engineModeNote(engine) {
+  if (!engine) return '';
+  return engineSupportsSplit(engine)
+    ? 'Supports fast grey shape first (skip paint), or shape + paint together.'
+    : 'Builds shape and paint together in one step.';
+}
+
 /** The body for the step the asset can take next. `ctx` has engines, presets, url(). */
 export function stepBody(stepId, asset, ctx) {
   if (stepId === 'picture') {
@@ -40,11 +53,25 @@ export function stepBody(stepId, asset, ctx) {
     if (!asset.picture) return '<p class="hint">This asset has no picture on disk to build from.</p>';
     const [best, ...others] = ctx.engines;
     if (!best) return '<p class="hint">No 3D engine is installed yet. <a href="./setup.html">Install one in Setup</a>.</p>';
-    const engineSelect = `<label class="field">3D engine<select data-k="engine">${[best, ...others].map((e, i) => `<option value="${esc(e.id)}">${i ? '' : 'Best quality: '}${esc(e.label)}</option>`).join('')}</select></label>
+    const canSplit = engineSupportsSplit(best);
+    const engineSelect = `<label class="field">3D engine<select data-k="engine">${[best, ...others].map((e, i) => `<option value="${esc(e.id)}" data-split="${engineSupportsSplit(e) ? '1' : '0'}">${i ? '' : 'Best quality: '}${esc(e.label)}</option>`).join('')}</select></label>
+      <p class="hint" data-engine-mode>${esc(engineModeNote(best))}</p>
       <p class="hint"><span data-k="licence">${esc(best.license)}</span>${others.length ? '' : ' · <a href="./setup.html">Install more engines in Setup</a>'}</p>`;
-    const body = `${asset.model ? '' : '<p class="hint">Builds a textured 3D model from the picture. Takes a few minutes.</p>'}${engineSelect}
-      <button class="primary" data-run="model">${asset.model ? 'Make another 3D model' : 'Make 3D model'}</button>`;
-    return asset.model ? redoBox('Make another 3D model', 'Builds a new 3D model from the same picture (or with another local engine). Kept as a new version.', body) : body;
+    const actions = `<div class="row">
+      <button class="primary" data-run="model" data-shape-only${canSplit ? '' : ' hidden'}>Build grey shape (faster)</button>
+      <button class="${canSplit ? 'ghost' : 'primary'}" data-run="model" data-full-model>${asset.model ? 'Build shape + paint' : 'Make 3D model'}</button>
+    </div>`;
+    const body = `${asset.model ? '' : '<p class="hint">Builds a 3D model from your picture. Takes a few minutes.</p>'}${engineSelect}${actions}`;
+    return asset.model ? redoBox('Make another 3D model', 'Builds a new 3D shape or painted model from the same picture (or with another local engine). Kept as a new version.', body) : body;
+  }
+  if (stepId === 'paint') {
+    if (!asset.model) return '<p class="hint">Build a 3D shape first, then come back here to paint it.</p>';
+    if (asset.shape_cache && asset.picture) {
+      const paintBody = `<p class="hint">Paints colour and textures directly onto your saved 3D shape — skips rebuilding geometry.</p>
+        <button class="primary" data-run="paint">${asset.shape_only ? 'Paint this shape' : 'Repaint this shape'}</button>`;
+      return asset.shape_only ? paintBody : redoBox('Repaint this shape', 'Paints the saved 3D shape again and keeps the result as a new version.', paintBody);
+    }
+    return '<p class="hint">Painted together with the 3D shape in one step. Build a grey shape with Pixal3D or TRELLIS.2 to run Shape and Paint separately.</p>';
   }
   if ((stepId === 'finished') && ctx.blenderReady === false) {
     return `<p class="hint">${asset.kind === 'prop set' ? 'Splitting into props' : 'Finish'} needs Blender, a free app,
@@ -356,12 +383,25 @@ export function wireStep(card, stepId, asset, ctx) {
       btn.onclick = () => { faces.value = btn.dataset.detailCard; syncDetailCards(); };
     });
   }
-  if (engine) engine.onchange = () => { card.querySelector('[data-k="licence"]').textContent = ctx.engines.find((e) => e.id === engine.value)?.license || ''; };
+  if (engine) engine.onchange = () => {
+    const chosen = ctx.engines.find((e) => e.id === engine.value);
+    card.querySelector('[data-k="licence"]').textContent = chosen?.license || '';
+    const modeNote = card.querySelector('[data-engine-mode]');
+    if (modeNote) modeNote.textContent = engineModeNote(chosen);
+    const split = engineSupportsSplit(chosen);
+    const shapeBtn = card.querySelector('[data-shape-only]');
+    const fullBtn = card.querySelector('[data-full-model]');
+    if (shapeBtn) shapeBtn.hidden = !split;
+    if (fullBtn) fullBtn.className = split ? 'ghost' : 'primary';
+  };
 
   card.querySelectorAll('[data-run]').forEach((button) => button.onclick = async () => {
     // read every setting now: the progress card replaces these controls as soon as it starts
+    const shapeOnly = button.dataset.shapeOnly !== undefined;
+    const isPaint = button.dataset.run === 'paint';
     const settings = {
       backend: engine?.value || ctx.engines[0]?.id,
+      shapeOnly,
       upright: k('upright')?.checked,
       detail: finishDetailSettings(faces?.value, k('customFaces')?.value), photo: !!k('photo')?.checked, edgeFade: k('edgefade')?.checked !== false, nudge: k('nudge')?.checked !== false, texture: Number(k('texture')?.value), surface: k('surface')?.value || 'keep', cleanup: k('cleanup')?.value || 'auto',
       height: k('height')?.value ? Number(k('height').value) : null,
@@ -374,6 +414,15 @@ export function wireStep(card, stepId, asset, ctx) {
     };
     if (button.dataset.hero !== undefined) settings.detail = finishDetailSettings('hero');
     card.dataset.lastPreset = settings.preset || '';
+    if (isPaint && asset.shape_cache) {
+      const paintBackend = asset.shape_cache.endsWith('.pt') ? 'trellis' : 'pixal3d';
+      await runInCard(card, () => startModel(asset, ctx, paintBackend, { paintFrom: asset.shape_cache }), ctx, 'model');
+      return;
+    }
+    if (shapeOnly) {
+      await runInCard(card, () => startModel(asset, ctx, settings.backend, { shapeOnly: true }), ctx, 'model');
+      return;
+    }
     // the Picture step also carries "Draw the back again": its button names the step it runs
     const plan = chainPlan(button.dataset.run === 'back' ? 'back' : stepId, asset, settings);
     if (plan && ctx.startChain) { ctx.startChain(plan); return; }
@@ -429,10 +478,13 @@ export function chainPlan(stepId, asset, settings) {
   return null;
 }
 
-async function startModel(asset, ctx, backend) {
+async function startModel(asset, ctx, backend, { shapeOnly = false, paintFrom = null } = {}) {
   const form = new FormData();
   form.append('image', await fileFrom(ctx.url(asset.picture), fileName(asset.picture)));
-  form.append('settings', JSON.stringify({ backend, seed: freshSeed() }));  // each try differs
+  const settings = { backend, seed: freshSeed() };
+  if (shapeOnly) settings.shape_only = true;
+  if (paintFrom) settings.paint_from = paintFrom;
+  form.append('settings', JSON.stringify(settings));
   return { kind: 'generate', start: await postStart('/api/generate', form) };
 }
 

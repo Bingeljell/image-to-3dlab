@@ -6,7 +6,8 @@ import { canSkin } from './skins.js';
 
 const STEP_WHY = {
   picture: 'The front and back pictures your 3D model is built from.',
-  model: 'Turns your picture into a textured 3D sculpt.',
+  model: 'Turns your picture into a 3D sculpt. Pixal3D and TRELLIS.2 can build a fast grey shape first; other engines build shape and paint together.',
+  paint: 'Paints colour and textures onto your saved 3D shape (without rebuilding the geometry).',
   finished: 'Cleans up the mesh, sets the triangle budget, and bakes sharp textures.',
   rigged: 'Places a skeleton inside your character so it can bend and move.',
   animated: 'Adds preset animations you can preview and export.',
@@ -15,19 +16,38 @@ const STEP_WHY = {
 
 /** Ordered journey steps for the left rail of the Asset Workspace. */
 export function journeySteps(asset) {
-  const total = stepCount(asset);
-  const core = STEPS.slice(0, total).map((step, i) => ({
-    id: step.id,
-    label: step.id === 'finished' && asset.kind === 'prop set' ? 'Split props' : step.label,
-    why: step.id === 'finished' && asset.kind === 'prop set'
-      ? 'Cuts the prop sheet into separate game-ready models.'
-      : STEP_WHY[step.id],
-    state: stepState(asset, step.id),
-    number: i + 1,
-    total,
-    optional: false,
-  }));
-  if (asset.kind !== 'prop set') {
+  const isPropSet = asset.kind === 'prop set';
+  const baseSteps = isPropSet
+    ? STEPS.slice(0, stepCount(asset))
+    : [
+        STEPS[0],
+        { id: 'model', label: '3D shape' },
+        { id: 'paint', label: 'Paint' },
+        STEPS[2],
+        STEPS[3],
+        STEPS[4],
+      ];
+  const total = baseSteps.length;
+  const paintDone = Boolean((asset.model && !asset.shape_only) || asset.finished || asset.rigged);
+  const paintReady = Boolean(asset.shape_only && asset.shape_cache && asset.picture);
+
+  const core = baseSteps.map((step, i) => {
+    const state = step.id === 'paint'
+      ? (paintDone ? 'done' : paintReady ? 'now' : 'later')
+      : stepState(asset, step.id);
+    return {
+      id: step.id,
+      label: step.id === 'finished' && isPropSet ? 'Split props' : step.label,
+      why: step.id === 'finished' && isPropSet
+        ? 'Cuts the prop sheet into separate game-ready models.'
+        : STEP_WHY[step.id],
+      state,
+      number: i + 1,
+      total,
+      optional: false,
+    };
+  });
+  if (!isPropSet) {
     const available = canSkin(asset);
     const count = (asset.skins || []).length;
     const blockedReason = available

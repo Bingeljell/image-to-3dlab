@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Studio: split 3D shape and Paint steps for Pixal3D and TRELLIS.2** (`viewer/studio/views.js`, `viewer/studio/steps.js`, `viewer/studio/jobs.js`, `viewer/studio/app.js`): adds a dedicated `Paint` step in the journey rail between `3D shape` and `Finish`, offers `Build grey shape (faster)` alongside `Build shape + paint` for Pixal3D and TRELLIS.2, clearly labels combined engines (`Hunyuan3D-MLX`, `SF3D`), and auto-switches to Clay view on `3D shape`.
 - **Studio generate API: `shape_only` and `paint_from` support for Pixal3D and TRELLIS.2** (`viewer/generate_api.py`): validates `shape_only` / `paint_from` safely inside `output/`, passes `--shape-only` / `--reuse-shape` / `--paint-from` to Pixal3D and TRELLIS.2 (Mac/CUDA/ROCm), and preserves `*_shape.pt` caches across cleanup.
 - **Studio API: expose `shape_only`, `shape_cache`, and per-engine `supports_split`** (`viewer/assets_api.py`, `viewer/backend_catalog.py`): lets Studio distinguish grey shape-only models from painted ones, locate `.shape.bin` / `_shape.pt` caches for Paint, and mark Pixal3D and TRELLIS.2 as split-capable engines.
 - **TRELLIS.2 `--shape-only` and `--paint-from` modes** (`scripts/trellis_space_generate.py`, `scripts/trellis_cuda_generate.py`): skips texture flow for fast grey clay geometry (`<out>_shape.pt` + grey GLB) and supports running only the texture + bake pass later from a saved shape bundle on Mac, CUDA, and ROCm.

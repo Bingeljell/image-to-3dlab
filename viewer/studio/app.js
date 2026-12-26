@@ -216,7 +216,8 @@ function summaries(asset) {
   const faces = fileName(asset.finished).match(/_(\d+k)\.glb$/)?.[1];
   const out = {
     picture: asset.picture ? 'Done' : 'No picture kept (model uploaded or older run)',
-    model: asset.model ? engineOf(asset.model) : asset.finished ? 'Made outside the app' : '',
+    model: asset.model ? (asset.shape_only ? `${engineOf(asset.model)} · grey shape` : engineOf(asset.model)) : asset.finished ? 'Made outside the app' : '',
+    paint: asset.model && !asset.shape_only ? 'Painted' : asset.shape_only ? 'Grey shape only' : '',
     finished: asset.kind === 'prop set' ? `${asset.props.length} props cut out, each with detail levels` : faces ? `${faces.replace('k', ',000')} triangles` : /_full\.glb$/.test(fileName(asset.finished)) ? 'Full detail · every triangle, for renders' : /_hero\.glb$/.test(fileName(asset.finished)) ? 'Hero · sharper face, built on its own' : 'Done',
     rigged: 'Auto-rig',
     animated: asset.clips.map((c) => c.name.replace(/_/g, ' ')).join(', '),
@@ -284,6 +285,7 @@ function renderSteps(asset) {
     const redo = state === 'done' && ({
       picture: !!asset.prompt || (!!asset.picture && (!asset.model || !!asset.back || !!frontBack?.ready)),
       model: !!asset.picture && !!engines.length,
+      paint: !!asset.model,
       finished: asset.kind !== 'prop set',
       rigged: asset.kind !== 'prop set',
       animated: true,
@@ -436,19 +438,21 @@ function selectWorkspaceStep(stepId) {
     renderSteps(current);
     return;
   }
-  const file = stepFile(current, stepId);
+  const file = stepFile(current, stepId === 'paint' ? 'model' : stepId);
   if (file) {
-    viewingStep = file === displayModel(current) ? null : stepId;
+    viewingStep = file === displayModel(current) ? null : (stepId === 'paint' ? 'model' : stepId);
     viewingSkin = null;
     viewer.setFacing(stepId === 'rigged' ? current.facing : null);
     viewer.setClips([]);
     viewer.load(url(file), { label: `${current.name} · ${stepId}`, keepCamera });
     viewer.setTool('bones', stepId === 'rigged');
+    viewer.setTool('clay', stepId === 'model');
     renderSteps(current);
     setDownload(file);
     return;
   }
   viewer.setTool('bones', stepId === 'rigged');
+  viewer.setTool('clay', stepId === 'model');
   renderSteps(current);
 }
 

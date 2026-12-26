@@ -332,10 +332,12 @@ function selectWorkspaceStep(stepId) {
     viewer.setFacing(stepId === 'rigged' ? current.facing : null);
     viewer.setClips([]);
     viewer.load(url(file), { label: `${current.name} · ${stepId}`, keepCamera });
+    viewer.setTool('bones', stepId === 'rigged');
     renderSteps(current);
     setDownload(file);
     return;
   }
+  viewer.setTool('bones', stepId === 'rigged');
   renderSteps(current);
 }
 
@@ -483,7 +485,8 @@ async function showModelInfo(file) {
   actions.dataset.sourceModel = current?.model || '';
   const hasUltra = Boolean(current?.ultradetail_best || current?.ultradetail_fast);
   $('ultraBakeRow').hidden = !hasUltra;
-  if (current?.picture) {
+  const showUltraForStep = Boolean(current?.picture) && (activeStep === 'model' || activeStep === 'finished' || Boolean(activeUltraDetailJob));
+  if (showUltraForStep) {
     $('ultraDetailPanel').hidden = false;
     if (activeUltraDetailJob) $('ultraDetailPanel').open = true;
     fetchUltraDetailStatus().then((st) => {

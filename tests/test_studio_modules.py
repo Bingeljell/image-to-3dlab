@@ -2173,3 +2173,11 @@ def test_finish_step_includes_scannable_detail_cards_and_animate_uses_dropdown()
         hasMadeMoves: anim.includes('made-moves') && anim.includes('dance'),
       }}));""")
     assert out == {"hasCards": True, "hasDropdown": True, "hasMadeMoves": True}
+
+
+def test_ultra_detail_panel_lives_in_step_slot_not_export_card():
+    html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
+    slot = html.split('id="stepUltraSlot"')[1].split('id="stepNextRow"')[0]
+    file_card = html.split('id="fileCard"')[1].split('</section>')[0]
+    assert 'id="ultraDetailPanel"' in slot
+    assert 'id="ultraDetailPanel"' not in file_card

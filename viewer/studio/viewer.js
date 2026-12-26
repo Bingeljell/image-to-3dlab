@@ -625,6 +625,21 @@ export function createStudioViewer({ stage, logoUrl, onClipChange, fixSession = 
     if (keys[event.key]) snap(keys[event.key]);
   });
 
+  function setTool(act, on) {
+    const button = tools.querySelector(`[data-act="${act}"]`);
+    if (!button) return;
+    const next = Boolean(on);
+    button.setAttribute('aria-pressed', String(next));
+    if (act === 'clay' || act === 'normal') {
+      const other = tools.querySelector(`[data-act="${act === 'clay' ? 'normal' : 'clay'}"]`);
+      if (next && other) other.setAttribute('aria-pressed', 'false');
+      setLook(next ? act : 'paint');
+    }
+    if (act === 'wire') setWireframe(next);
+    if (act === 'grid' && view?.floor) { view.floor.visible = next; requestRender(); }
+    if (act === 'bones') setSkeleton(next);
+  }
+
   drawGizmo();
-  return { load, showImage, showEmpty, setClips, setFacing, snap, dispose };
+  return { load, showImage, showEmpty, setClips, setFacing, setTool, snap, dispose };
 }

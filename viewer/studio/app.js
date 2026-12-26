@@ -1233,7 +1233,7 @@ $('assetList').addEventListener('click', (event) => {
   if (button.dataset.making != null) { showMaking(); return; }
   const asset = assets.find((a) => a.id === button.dataset.id);
   if (asset?.picture && createHandle?.canUseLibraryPicture()) { useLibraryPicture(asset); return; }
-  if (asset && (asset !== current || viewingMaking)) show(asset);
+  if (asset && (asset !== current || viewingMaking || viewMode !== 'workspace')) show(asset);
 });
 
 $('search').addEventListener('input', (event) => { query = event.target.value; limit = 30; renderLibrary(); });

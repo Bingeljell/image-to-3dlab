@@ -2351,3 +2351,8 @@ def test_stage_banner_flows_inside_hud_without_overlapping_title():
     assert 'id="stageBanner"' in hud_block
     banner_rule = css.split(".stage-banner {")[1].split("}")[0]
     assert "position: absolute" not in banner_rule
+
+
+def test_clicking_previously_opened_asset_from_library_reopens_workspace():
+    app = (REPO / "viewer" / "studio" / "app.js").read_text(encoding="utf-8")
+    assert "if (asset && (asset !== current || viewingMaking || viewMode !== 'workspace')) show(asset);" in app

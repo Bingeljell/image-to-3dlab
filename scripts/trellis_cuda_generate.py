@@ -448,9 +448,105 @@ def parse_args(argv: list[str] | None = None,
                         help="delete <out>_latents.pt once the GLB exists")
     parser.add_argument("--from-latents", type=Path, default=None,
                         help="resume from a cached *_latents.pt; give the GLB path positionally")
+    parser.add_argument("--shape-only", action="store_true",
+                        help="run stages 1-2 only (grey geometry GLB + <out>_shape.pt cache, no texture flow)")
+    parser.add_argument("--paint-from", type=Path, default=None,
+                        help="paint a saved *_shape.pt bundle using the given input image")
     parser.add_argument("--check", action="store_true",
                         help="verify the environment and exit (no model load)")
     return parser.parse_args(argv)
+
+
+def generate_shape_only(image_path: Path, output: Path, vendor_root: Path, *, seed: int,
+                        resolution: str, force_matte: bool = False, allow_uncut: bool = False,
+                        route: trellis_route.Route = ROUTE) -> None:
+    """Run TRELLIS.2 stages 1-2 on CUDA/ROCm: grey GLB + `<out>_shape.pt` cache."""
+    refusal = bria_refusal(vendor_root)
+    if refusal:
+        raise SystemExit(refusal)
+    prepared, matte_model = prepare_image(image_path, output, force_matte=force_matte,
+                                          allow_uncut=allow_uncut, route=route)
+    pipeline_type = space.pipeline_type_for_resolution(resolution)
+    started = time.time()
+    pipeline = load_pipeline(vendor_root, route)
+    load_seconds = time.time() - started
+
+    import torch
+    from PIL import Image
+
+    with Image.open(prepared) as opened:
+        image = pipeline.preprocess_image(opened.convert("RGBA"))
+    run_started = time.time()
+    shape_slat, res = space.sample_shape_only_without_decode(
+        pipeline, image,
+        seed=seed,
+        preprocess_image=False,
+        sparse_structure_sampler_params=space.sampler_params("sparse_structure"),
+        shape_slat_sampler_params=space.sampler_params("shape_slat"),
+        pipeline_type=pipeline_type,
+    )
+    run_seconds = time.time() - run_started
+    output.parent.mkdir(parents=True, exist_ok=True)
+    shape_path = output.with_name(output.stem + "_shape.pt")
+    torch.save({"shape_slat_feats": shape_slat.feats.cpu(), "coords": shape_slat.coords.cpu(),
+                "res": int(res), "pipeline_type": pipeline_type, "seed": seed,
+                "images": [str(image_path)]}, shape_path)
+    decode_started = time.time()
+    with torch.no_grad():
+        mesh = pipeline.decode_shape_slat(shape_slat, res)[0]
+    grey_faces = space.export_grey_shape_glb(
+        mesh, output, resolution=int(res), target_faces=space.GREY_FACES,
+    )
+    decode_seconds = time.time() - decode_started
+    print(f"Grey shape GLB: {grey_faces:,} triangles -> {output}", flush=True)
+    artifacts = {
+        "glb": {"path": str(output), "sha256": sha256_file(output)},
+        "shape_latents": {"path": str(shape_path), "sha256": sha256_file(shape_path)},
+    }
+    params = {**DEMO_PARAMS, "resolution": resolution, "shape_only": True}
+    timings = {"pipeline_load": load_seconds, "run_stages_1_2": run_seconds,
+               "shape_decode_glb": decode_seconds, "total": time.time() - started}
+    _write_records(image=image_path, output=output, params=params, pipeline_type=pipeline_type,
+                   seed=seed, timings=timings, artifacts=artifacts, matte_model=matte_model,
+                   vendor_root=vendor_root, route=route)
+
+
+def generate_paint_from_shape(image_path: Path, shape_path: Path, output: Path, vendor_root: Path, *,
+                              seed: int, decimation_target: int, texture_size: int,
+                              force_matte: bool = False, allow_uncut: bool = False,
+                              route: trellis_route.Route = ROUTE) -> None:
+    """Run TRELLIS.2 stage 3 (Paint) + decode + bake on CUDA/ROCm from a saved `*_shape.pt`."""
+    refusal = bria_refusal(vendor_root)
+    if refusal:
+        raise SystemExit(refusal)
+    prepared, matte_model = prepare_image(image_path, output, force_matte=force_matte,
+                                          allow_uncut=allow_uncut, route=route)
+    started = time.time()
+    pipeline = load_pipeline(vendor_root, route)
+    import torch
+    from PIL import Image
+    from trellis2.modules.sparse import SparseTensor
+
+    bundle = torch.load(shape_path, map_location="cpu", weights_only=True)
+    shape_slat = SparseTensor(feats=bundle["shape_slat_feats"].cuda(), coords=bundle["coords"].cuda())
+    res = int(bundle["res"])
+    with Image.open(prepared) as opened:
+        image = pipeline.preprocess_image(opened.convert("RGBA"))
+    pipeline_type = bundle.get("pipeline_type", "1024_cascade")
+    tex_slat = space.sample_tex_from_shape(
+        pipeline, image, shape_slat, res, seed=seed,
+        tex_slat_sampler_params=space.sampler_params("tex_slat"),
+        pipeline_type=pipeline_type,
+    )
+    stage_timings = _decode_and_bake(pipeline, shape_slat, tex_slat, res, output,
+                                     decimation_target=decimation_target, texture_size=texture_size)
+    params = {**DEMO_PARAMS, "decimation_target": decimation_target, "texture_size": texture_size,
+              "painted_from_shape": str(shape_path)}
+    _write_records(image=image_path, output=output, params=params,
+                   pipeline_type=bundle.get("pipeline_type", "1024_cascade"),
+                   seed=seed, timings={**stage_timings, "total": time.time() - started},
+                   artifacts={"glb": {"path": str(output), "sha256": sha256_file(output)}},
+                   matte_model=matte_model, vendor_root=vendor_root, route=route)
 
 
 def main(argv: list[str] | None = None, route: trellis_route.Route = ROUTE) -> int:
@@ -458,6 +554,16 @@ def main(argv: list[str] | None = None, route: trellis_route.Route = ROUTE) -> i
     vendor_root = args.vendor_root.resolve()
     if args.check:
         return check_environment(vendor_root, route)
+    if args.shape_only and args.paint_from is not None:
+        raise SystemExit("--shape-only and --paint-from cannot be used together")
+    if args.paint_from is not None:
+        if args.image is None or args.output is None or not args.paint_from.is_file():
+            raise SystemExit("give input image, output GLB path, and an existing --paint-from bundle")
+        generate_paint_from_shape(args.image, args.paint_from, args.output, vendor_root,
+                                  seed=args.seed, decimation_target=args.decimation_target,
+                                  texture_size=args.texture_size, force_matte=args.matte,
+                                  allow_uncut=args.allow_uncut, route=route)
+        return 0
     if args.from_latents is not None:
         out = args.output or args.image
         if out is None or not args.from_latents.is_file():
@@ -470,6 +576,11 @@ def main(argv: list[str] | None = None, route: trellis_route.Route = ROUTE) -> i
         raise SystemExit("image and output are required (or pass --check)")
     if not args.image.is_file():
         raise SystemExit(f"missing input image: {args.image}")
+    if args.shape_only:
+        generate_shape_only(args.image, args.output, vendor_root, seed=args.seed,
+                            resolution=args.resolution, force_matte=args.matte,
+                            allow_uncut=args.allow_uncut, route=route)
+        return 0
     generate(args.image, args.output, vendor_root, seed=args.seed,
              resolution=args.resolution, decimation_target=args.decimation_target,
              texture_size=args.texture_size, save_latents=args.save_latents,

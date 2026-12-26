@@ -20,11 +20,52 @@ import { modelChoices, activeChoice } from './model-switch.js';
 import { thumbFile, createThumbCache, createThumbQueue } from './model-thumbs.js';
 import { createThumbnailRenderer } from './model-thumb-renderer.js';
 import { printExportLines, runPrintExport, fetchUltraDetailStatus, startUltraDetail, startUltraBake, startUltraVertexPaint, pollUltraDetail, renderUltraDetailHint, renderUltraDetailBadge } from './ultra_detail.js';
+import { parseRoute, routeHash, libraryCardMeta, journeySteps, defaultActiveStep, journeyNextHint, familyVersionPills, shouldOpenFromLibrary } from './views.js';
+import { overlayOpacity, sourcePictures, compareTargets, wipePercent } from './compare.js';
 
 const $ = (id) => document.getElementById(id);
 const LOGO = './studio/mark.svg';
 installTooltips();
-const libraryRoot = document.querySelector('.lib');
+const libraryRoot = $('libraryView');
+let activeView = 'library';
+let activeStep = null;
+let returnToLibraryOnClose = false;
+
+function setView(view, { hash = null, isCreate = false } = {}) {
+  activeView = view;
+  document.body.dataset.view = view;
+  document.body.classList.toggle('is-create', isCreate);
+  $('libraryView').hidden = view !== 'library';
+  $('workspaceView').hidden = view !== 'workspace';
+  $('navLibrary').setAttribute('aria-current', view === 'library' ? 'page' : 'false');
+  $('navCreate').setAttribute('aria-current', view === 'workspace' && isCreate ? 'page' : 'false');
+  if (hash && location.hash !== hash) history.replaceState(null, '', hash);
+  if (view === 'workspace') {
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  }
+}
+
+function openStageSheet(openFn, { isCreate = false, hash = null } = {}) {
+  returnToLibraryOnClose = activeView === 'library' || (!current && !viewingMaking);
+  setView('workspace', { hash, isCreate });
+  openFn();
+}
+
+$('stage').addEventListener('click', (event) => {
+  if (!event.target.closest('.sheet [data-close]')) return;
+  // Let the sheet's own click handler remove it first, then restore the view behind it.
+  queueMicrotask(() => {
+    if ($('stage').querySelector('.sheet')) return;
+    document.body.classList.remove('is-create');
+    $('navCreate').setAttribute('aria-current', 'false');
+    if (returnToLibraryOnClose || (!current && !viewingMaking)) {
+      returnToLibraryOnClose = false;
+      showLibraryView();
+    } else {
+      requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    }
+  });
+});
 
 // Rows with no picture get a thumbnail rendered from their model: one at a time, only when
 // the row is on screen, cached afterwards. A hidden tab renders nothing.
@@ -57,7 +98,7 @@ function watchThumb(image, asset) {
         thumbObserver.unobserve(entry.target);
         thumbQueue.enqueue(thumbItems.get(entry.target));
       }
-    }, { root: libraryRoot.querySelector('.scroll'), rootMargin: '120px' });
+    }, { root: libraryRoot, rootMargin: '120px' });
   }
   thumbItems.set(image, item);
   thumbObserver.observe(image);
@@ -81,7 +122,7 @@ let viewingStep = null;       // a step id when the viewer shows that step's own
 let viewingSkin = null;       // a skin id when the viewer shows one of the model's skins
 const openFamilies = new Set();  // families whose versions are listed under their row
 
-const viewer = createStudioViewer({ stage: $('stage'), logoUrl: LOGO, onClipChange: (clip) => setDownload(clip.file), fixSession: {
+const viewer = createStudioViewer({ stage: $('stage'), logoUrl: LOGO, onClipChange: (clip) => setDownload(clip.file), onCameraChange: (state) => { if (comparing) compareViewer?.syncCamera(state); }, fixSession: {
   // only a finished model on screen (not a rigged one, a move or the raw model)
   canFix: () => canFixShown(current, { step: viewingStep, pictures: viewingPictures }),
   blockedNote: () => fixBlockedNote(current),
@@ -111,18 +152,30 @@ const url = (relative) => servedUrl(base, relative);
 const fileName = (relative) => relative?.split('/').pop() ?? '';
 
 function assetButton(asset, { sub = false } = {}) {
-  const pips = STEPS.slice(0, stepCount(asset)).map((step) => `<i class="${stepDone(asset, step.id) ? 'done' : ''}"></i>`).join('');
+  const pips = journeySteps(asset).filter((s) => !s.optional).map((s) => `<i class="${s.state === 'done' ? 'done' : ''}"></i>`).join('');
   // a small server-made copy, not the full picture (often a megabyte each); a model with no
   // picture gets one rendered in the browser, so the row is not just the logo
   const thumb = asset.picture
     ? `<img src="/api/thumb?path=${encodeURIComponent(asset.picture)}" alt="" loading="lazy">`
     : `<img class="mark" data-thumb-id="${escape(asset.id)}" src="${LOGO}" alt="">`;
   const when = new Date(asset.updated * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  const name = sub ? `v${asset.version} · ${statusText(asset)}` : asset.name;
-  const madeWith = asset.made_with ? ` · made with ${escape(asset.made_with)}` : '';
-  return `<button class="asset${sub ? ' sub' : ''}${asset.hidden ? ' is-hidden' : ''}" data-id="${escape(asset.id)}" title="${escape(when)}" aria-current="${libraryRowSelection(asset, { current, inputId: libraryInputId, viewingMaking })}">
+  const shortDate = new Date(asset.updated * 1000).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+  if (sub) {
+    const name = `v${asset.version} · ${statusText(asset)}`;
+    return `<button class="asset sub${asset.hidden ? ' is-hidden' : ''}" data-id="${escape(asset.id)}" title="${escape(when)}" aria-current="${libraryRowSelection(asset, { current, inputId: libraryInputId, viewingMaking })}">
       <span class="thumb">${thumb}</span>
-      <span style="min-width:0"><span class="nm">${asset.main ? '<b class="star" title="Main version">★</b> ' : ''}${escape(name)}</span><span class="st"><span class="pips" aria-hidden="true">${pips}</span>${sub ? escape(when) : escape(statusText(asset))}${madeWith}</span></span>
+      <span style="min-width:0"><span class="nm">${asset.main ? '<b class="star" title="Main version">★</b> ' : ''}${escape(name)}</span><span class="meta">${escape(shortDate)}</span></span>
+    </button>`;
+  }
+  const meta = libraryCardMeta(asset);
+  const metaParts = [meta.stepSummary, meta.engine, shortDate].filter(Boolean).join(' · ');
+  return `<button class="asset${asset.hidden ? ' is-hidden' : ''}" data-id="${escape(asset.id)}" title="${escape(when)}" aria-current="${libraryRowSelection(asset, { current, inputId: libraryInputId, viewingMaking })}">
+      <span class="thumb">${thumb}</span>
+      <span class="card-body">
+        <span class="nm">${asset.main ? '<b class="star" title="Main version">★</b> ' : ''}${escape(asset.name)}</span>
+        <span class="card-meta"><span class="pips" aria-hidden="true">${pips}</span><span>${escape(metaParts)}</span></span>
+        <span class="card-status"><span class="status-dot ${meta.tone}" aria-hidden="true"></span>${escape(meta.status)}</span>
+      </span>
     </button>`;
 }
 
@@ -137,14 +190,16 @@ function renderLibrary() {
   if (!libraryReady) return;
   renderEngineChoices();
   const { rows: list, more, hiddenCount } = visibleFamilies(assets, { filter, query, showHidden, limit, stage: stageFilter, engine: engineFilter, starred: starredOnly, sort: sortBy });
+  const previewBtn = (asset) => (displayModel(asset) || asset.picture)
+    ? `<button type="button" class="card-preview-btn" data-preview="${escape(asset.id)}">Preview</button>` : '';
   $('assetList').innerHTML = makingRow() + (list.length ? list.map(({ key, shown, members }) => {
-    if (members.length < 2) return `<li>${assetButton(shown)}</li>`;
+    if (members.length < 2) return `<li class="asset-card${shown.hidden ? ' is-hidden' : ''}">${previewBtn(shown)}${assetButton(shown)}</li>`;
     const open = libraryFamilyOpen(members, { key, openFamilies, current, inputId: libraryInputId });
-    return `<li class="family">${assetButton(shown)}
-      <button type="button" class="vers" data-family="${escape(key)}" aria-expanded="${open}">${members.length} versions <span aria-hidden="true">${open ? '▾' : '▸'}</span></button>
+    return `<li class="asset-card family${shown.hidden ? ' is-hidden' : ''}">${previewBtn(shown)}${assetButton(shown)}
+      <button type="button" class="vers" data-family="${escape(key)}" aria-expanded="${open}"><span>${members.length} versions</span><span aria-hidden="true">${open ? '▾' : '▸'}</span></button>
       ${open ? `<ul class="versions">${members.map((m) => `<li>${assetButton(m, { sub: true })}</li>`).join('')}</ul>` : ''}</li>`;
-  }).join('') : `<li class="empty-lib">${assets.length ? 'Nothing matches.' : 'No assets yet. Press + Create to make your first.'}</li>`)
-    + (more ? `<li><button class="ghost more" id="showMore">Show ${Math.min(more, 30)} more of ${more}</button></li>` : '');
+  }).join('') : `<li class="empty-lib">${assets.length ? 'Nothing matches your filters.' : 'No assets yet. Click + Create to make your first character or prop.'}</li>`)
+    + (more ? `<li class="grid-span"><button class="ghost more" id="showMore">Show ${Math.min(more, 30)} more of ${more}</button></li>` : '');
   thumbObserver?.disconnect();   // every row is a new node, so old observations are stale
   $('assetList').querySelectorAll('[data-thumb-id]').forEach((image) => {
     const asset = assets.find((a) => a.id === image.dataset.thumbId);
@@ -161,7 +216,8 @@ function summaries(asset) {
   const faces = fileName(asset.finished).match(/_(\d+k)\.glb$/)?.[1];
   const out = {
     picture: asset.picture ? 'Done' : 'No picture kept (model uploaded or older run)',
-    model: asset.model ? engineOf(asset.model) : asset.finished ? 'Made outside the app' : '',
+    model: asset.model ? (asset.shape_only ? `${engineOf(asset.model)} · grey shape` : engineOf(asset.model)) : asset.finished ? 'Made outside the app' : '',
+    paint: asset.model && !asset.shape_only ? 'Painted' : asset.shape_only ? 'Grey shape only' : '',
     finished: asset.kind === 'prop set' ? `${asset.props.length} props cut out, each with detail levels` : faces ? `${faces.replace('k', ',000')} triangles` : /_full\.glb$/.test(fileName(asset.finished)) ? 'Full detail · every triangle, for renders' : /_hero\.glb$/.test(fileName(asset.finished)) ? 'Hero · sharper face, built on its own' : 'Done',
     rigged: 'Auto-rig',
     animated: asset.clips.map((c) => c.name.replace(/_/g, ' ')).join(', '),
@@ -173,50 +229,294 @@ function summaries(asset) {
 function renderSteps(asset) {
   closeBrushStage($('stage'));   // a brush layer belongs to the panel being replaced
   $('sideKind').textContent = { 'prop set': 'Prop set', prop: 'Prop', character: 'Character', model: '3D model', picture: 'Picture' }[asset.kind] || '';
-  const total = stepCount(asset), sum = summaries(asset);
-  $('steps').innerHTML = STEPS.map((step, i) => {
-    if (i >= total) return `<li class="step na"><header><span class="dot">–</span><span><h3>${step.label}</h3><div class="sum">Not needed for props</div></span></header></li>`;
-    const state = stepState(asset, step.id);
-    const dot = state === 'done' ? '✓' : i + 1;
-    // a finished model can be finished again at another detail level; a rigged one gets more moves
-    const redo = state === 'done' && ({
-      // a picture no model is made from yet can still be fixed with the brush
-      picture: !!asset.prompt || (!!asset.picture && (!asset.model || !!asset.back || !!frontBack?.ready)), model: !!asset.picture && !!engines.length, finished: asset.kind !== 'prop set',
-      rigged: asset.kind !== 'prop set', animated: true,
-    }[step.id]);
-    const body = state === 'now' || redo ? `<div class="body">${stepBody(step.id, asset, ctx)}</div>` : '';
-    return `<li class="step ${state}" data-step="${step.id}"><header><span class="dot">${dot}</span><span style="min-width:0"><h3>${step.label}</h3>${state === 'done' ? `<div class="sum">${escape(sum[step.id])}${stepLink(asset, step.id)}</div>` : ''}</span>${state === 'done' && asset.timings?.[step.id] ? `<span class="time">${duration(asset.timings[step.id])}</span>` : ''}</header>${body}</li>`;
+  const list = journeySteps(asset);
+  const sum = summaries(asset);
+  if (!activeStep || !list.some((s) => s.id === activeStep)) activeStep = defaultActiveStep(asset);
+  const currentMeta = list.find((s) => s.id === activeStep) || list[0];
+
+  // Left journey rail
+  $('journeySteps').innerHTML = list.map((step) => {
+    const isCurrent = step.id === currentMeta.id;
+    const dot = step.state === 'done' ? '✓' : step.number;
+    const sub = step.id === 'skins'
+      ? ((asset.skins || []).length ? `${asset.skins.length} skin${asset.skins.length === 1 ? '' : 's'}` : 'Optional')
+      : step.state === 'done'
+        ? (sum[step.id] || 'Done')
+        : step.state === 'now' ? 'Ready' : 'Waiting';
+    return `<li><button type="button" class="j-step ${step.state}" data-jstep="${escape(step.id)}" aria-current="${isCurrent ? 'step' : 'false'}">
+      <span class="j-num" aria-hidden="true">${dot}</span>
+      <span class="j-text"><span class="j-label">${escape(step.label)}</span><span class="j-sub">${escape(sub)}</span></span>
+    </button></li>`;
   }).join('');
-  $('steps').querySelectorAll('.step').forEach((card) => {
-    if (card.querySelector('.body [data-run]')) wireStep(card, card.dataset.step, asset, ctx);
-    wireBrush(card, asset, ctx);
-    wireVersions(card, asset, ctx);
-    card.querySelector('[data-newpicture]')?.addEventListener('click', () => openCreateSheet({
-      text: asset.prompt, want: retryWant(asset.picture_want, asset.kind),
-      pictureSettings: asset.picture_settings,
+  const nextHint = journeyNextHint(asset);
+  $('journeyNext').textContent = nextHint;
+  $('journeyNext').hidden = !nextHint;
+
+  // Sibling version switcher when this asset has multiple versions in its family
+  const pills = familyVersionPills(asset, assets);
+  const verHost = $('versionSwitch');
+  verHost.hidden = !pills.length;
+  verHost.innerHTML = pills.length
+    ? `<span class="ver-label">Versions</span>${pills.map((p) => `<button type="button" class="chip" data-ver-id="${escape(p.id)}" title="${escape(p.title)}" aria-pressed="${p.current}">${escape(p.label)}</button>`).join('')}`
+    : '';
+
+  // Stage step banner
+  $('stageBannerTitle').textContent = currentMeta.label;
+  $('stageBannerSub').textContent = currentMeta.optional ? 'Optional' : `Step ${currentMeta.number} of ${currentMeta.total}`;
+  $('stageBanner').hidden = false;
+
+  // Right detail rail: focused on ONLY the selected step
+  $('stepHeading').textContent = currentMeta.label;
+  $('stepWhy').textContent = currentMeta.why || '';
+  $('stepWhy').hidden = !currentMeta.why;
+
+  if (currentMeta.id === 'skins') {
+    if (currentMeta.available) {
+      $('steps').innerHTML = '<li class="step skins" data-step="skins"><div class="body"><p class="hint">Loading skins…</p></div></li>';
+      mountSkins($('steps'), asset, skinCtx);
+    } else {
+      $('steps').innerHTML = `<li class="step later" data-step="skins"><header><span class="dot">◐</span><span><h3>Skins</h3><div class="sum">Not ready yet</div></span></header><div class="body"><p class="hint">${escape(currentMeta.blockedReason)}</p></div></li>`;
+    }
+    $('stepNextRow').hidden = true;
+  } else {
+    const step = currentMeta;
+    const state = step.state;
+    const dot = state === 'done' ? '✓' : step.number;
+    const redo = state === 'done' && ({
+      picture: !!asset.prompt || (!!asset.picture && (!asset.model || !!asset.back || !!frontBack?.ready)),
+      model: !!asset.picture && !!engines.length,
+      paint: !!asset.model,
+      finished: asset.kind !== 'prop set',
+      rigged: asset.kind !== 'prop set',
+      animated: true,
+    }[step.id]);
+    const body = state === 'now' || redo
+      ? `<div class="body">${stepBody(step.id, asset, ctx)}</div>`
+      : state === 'later'
+        ? '<div class="body"><p class="hint">Finish the earlier step first, then come back here.</p></div>'
+        : '';
+    $('steps').innerHTML = `<li class="step ${state}" data-step="${step.id}"><header><span class="dot">${dot}</span><span style="min-width:0"><h3>${escape(step.label)}</h3>${state === 'done' ? `<div class="sum">${escape(sum[step.id])}${stepLink(asset, step.id)}</div>` : `<div class="sum">${state === 'now' ? 'Ready to run' : 'Waiting on earlier step'}</div>`}</span>${state === 'done' && asset.timings?.[step.id] ? `<span class="time">${duration(asset.timings[step.id])}</span>` : ''}</header>${body}</li>`;
+    const card = $('steps').querySelector('.step');
+    if (card) {
+      if (card.querySelector('.body [data-run]')) wireStep(card, card.dataset.step, asset, ctx);
+      wireBrush(card, asset, ctx);
+      wireVersions(card, asset, ctx);
+      card.querySelector('[data-newpicture]')?.addEventListener('click', () => openCreateSheet({
+        text: asset.prompt, want: retryWant(asset.picture_want, asset.kind),
+        pictureSettings: asset.picture_settings,
+      }));
+    }
+    $('steps').querySelector('[data-pictures]')?.addEventListener('click', () => {
+      if (viewingPictures) { show(asset, { keepStep: true }); return; }
+      viewingPictures = true;
+      viewingStep = null;
+      viewer.setClips([]);
+      viewer.showImage(fresh(asset.picture), 'What the model was made from.', freshBack(asset),
+        undefined, freshSides(asset));
+      renderSteps(asset);
+    });
+    $('steps').querySelectorAll('[data-viewstep]').forEach((button) => button.addEventListener('click', () => {
+      showStep(asset, button.dataset.viewstep);
     }));
-  });
-  $('steps').querySelector('[data-pictures]')?.addEventListener('click', () => {
-    if (viewingPictures) { show(asset); return; }
-    viewingPictures = true;
-    viewingStep = null;
-    viewer.setClips([]);
-    // the back keeps its name when drawn again, so ask past the browser's copy
-    viewer.showImage(fresh(asset.picture), 'What the model was made from.', freshBack(asset),
-      undefined, freshSides(asset));
-    renderSteps(asset);
-  });
-  $('steps').querySelectorAll('[data-viewstep]').forEach((button) => button.addEventListener('click', () => {
-    showStep(asset, button.dataset.viewstep);
-  }));
+
+    // Next step CTA button in right rail when current step is done
+    const nextInList = list[list.findIndex((s) => s.id === step.id) + 1];
+    if (state === 'done' && nextInList) {
+      $('stepNextBtn').textContent = `Next: ${nextInList.label}`;
+      $('stepNextBtn').dataset.nextStep = nextInList.id;
+      $('stepNextRow').hidden = false;
+    } else {
+      $('stepNextRow').hidden = true;
+    }
+  }
+
   const skin = viewingSkin && (asset.skins || []).find((k) => k.id === viewingSkin);
   // a character wearing a skin: the move picker points the download at the dressed move
   if (!(skin && asset.rigged && asset.clips.length)) {
     setDownload(skin ? skin.file : viewingStep ? stepFile(asset, viewingStep) : displayModel(asset));
   }
   renderModelSwitch(asset);
-  mountSkins($('steps'), asset, skinCtx);
+  renderSourcePictures(asset);
+  renderStageStats();
 }
+
+let overlaySide = null;
+
+function clearPictureOverlay() {
+  overlaySide = null;
+  $('pictureOverlay').hidden = true;
+  $('overlayControls').hidden = true;
+  $('sourceFrontBtn').setAttribute('aria-pressed', 'false');
+  $('sourceBackBtn').setAttribute('aria-pressed', 'false');
+}
+
+function renderSourcePictures(asset) {
+  const pics = sourcePictures(asset);
+  const canShow = Boolean(pics.front) && !viewingPictures && !viewingMaking && Boolean(displayModel(asset));
+  $('sourcePics').hidden = !canShow;
+  if (!canShow) {
+    clearPictureOverlay();
+    $('originalInset').hidden = true;
+    $('originalToggle').setAttribute('aria-pressed', 'false');
+    return;
+  }
+  $('sourceFrontBtn').hidden = !pics.front;
+  if (pics.front) {
+    const src = `/api/thumb?path=${encodeURIComponent(pics.front)}`;
+    $('sourceFrontImg').src = src;
+    $('originalInsetImg').src = fresh(pics.front);
+  }
+  $('sourceBackBtn').hidden = !pics.back;
+  if (pics.back) $('sourceBackImg').src = `/api/thumb?path=${encodeURIComponent(pics.back)}`;
+  if (overlaySide && !pics[overlaySide]) clearPictureOverlay();
+}
+
+function togglePictureOverlay(side) {
+  if (!current) return;
+  const pics = sourcePictures(current);
+  if (!pics[side] || overlaySide === side) { clearPictureOverlay(); return; }
+  overlaySide = side;
+  $('pictureOverlay').src = fresh(pics[side]);
+  $('pictureOverlay').style.opacity = String(overlayOpacity($('overlayRange').value));
+  $('pictureOverlay').hidden = false;
+  $('overlayTitle').textContent = side === 'back' ? 'Back picture over model' : 'Front picture over model';
+  $('overlayControls').hidden = false;
+  $('sourceFrontBtn').setAttribute('aria-pressed', String(side === 'front'));
+  $('sourceBackBtn').setAttribute('aria-pressed', String(side === 'back'));
+}
+
+$('sourceFrontBtn').addEventListener('click', () => togglePictureOverlay('front'));
+$('sourceBackBtn').addEventListener('click', () => togglePictureOverlay('back'));
+$('overlayRange').addEventListener('input', (event) => {
+  $('pictureOverlay').style.opacity = String(overlayOpacity(event.target.value));
+});
+$('overlayClose').addEventListener('click', clearPictureOverlay);
+$('originalToggle').addEventListener('click', () => {
+  const open = $('originalInset').hidden;
+  $('originalInset').hidden = !open;
+  $('originalToggle').setAttribute('aria-pressed', String(open));
+});
+$('originalHide').addEventListener('click', () => {
+  $('originalInset').hidden = true;
+  $('originalToggle').setAttribute('aria-pressed', 'false');
+});
+$('originalInsetHead').addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || event.target.closest('button')) return;
+  const inset = $('originalInset');
+  const stage = $('stage');
+  const start = { x: event.clientX, y: event.clientY, box: cardBox(inset, stage) };
+  inset.style.right = 'auto';
+  inset.style.bottom = 'auto';
+  inset.style.left = `${start.box.x}px`;
+  inset.style.top = `${start.box.y}px`;
+  trackPointer(inset, event, (e) => {
+    const moved = moveBox(start.box, e.clientX - start.x, e.clientY - start.y, cardBounds(stage));
+    inset.style.left = `${moved.x}px`;
+    inset.style.top = `${moved.y}px`;
+  });
+});
+
+function selectWorkspaceStep(stepId) {
+  if (!current || viewingMaking) return;
+  activeStep = stepId;
+  const keepCamera = !viewingPictures && !viewingMaking;
+  if (stepId === 'picture' && canViewPictures(current)) {
+    viewingPictures = true;
+    viewingStep = null;
+    viewingSkin = null;
+    viewer.setClips([]);
+    viewer.showImage(fresh(current.picture), 'What the model was made from.', freshBack(current), undefined, freshSides(current));
+    renderSteps(current);
+    return;
+  }
+  viewingPictures = false;
+  if (stepId === 'animated' && current.kind === 'character' && current.clips.length) {
+    viewingStep = null;
+    viewingSkin = null;
+    viewer.setTool('bones', false);
+    viewer.setTool('clay', false);
+    viewer.setFacing(current.facing);
+    const prefer = [playNext, 'idle', 'walk'].map((name) => current.clips.findIndex((c) => c.name === name)).find((i) => i >= 0);
+    viewer.setClips(current.clips.map((c) => ({ name: c.name.replace(/_/g, ' '), url: url(c.file), file: c.file })), { restUrl: url(current.rigged), index: prefer ?? 0, keepCamera });
+    renderSteps(current);
+    return;
+  }
+  const file = stepFile(current, stepId === 'paint' ? 'model' : stepId);
+  if (file) {
+    viewingStep = file === displayModel(current) ? null : (stepId === 'paint' ? 'model' : stepId);
+    viewingSkin = null;
+    viewer.setFacing(stepId === 'rigged' ? current.facing : null);
+    viewer.setClips([]);
+    viewer.load(url(file), { label: `${current.name} · ${stepId}`, keepCamera });
+    viewer.setTool('bones', stepId === 'rigged');
+    viewer.setTool('clay', stepId === 'model');
+    renderSteps(current);
+    setDownload(file);
+    return;
+  }
+  viewer.setTool('bones', stepId === 'rigged');
+  viewer.setTool('clay', stepId === 'model');
+  renderSteps(current);
+}
+
+$('journeySteps').addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-jstep]');
+  if (btn) selectWorkspaceStep(btn.dataset.jstep);
+});
+$('versionSwitch').addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-ver-id]');
+  if (!btn) return;
+  const target = assets.find((a) => a.id === btn.dataset.verId);
+  if (target && target !== current) show(target, { keepCamera: true, keepStep: true });
+});
+$('stepNextBtn').addEventListener('click', () => {
+  const nextId = $('stepNextBtn').dataset.nextStep;
+  if (nextId) selectWorkspaceStep(nextId);
+});
+$('journeyExport').addEventListener('click', () => openExportDialog());
+$('openExportBtn').addEventListener('click', () => openExportDialog());
+$('exportCloseBtn').addEventListener('click', () => $('exportDialog').close());
+$('exportDoneBtn').addEventListener('click', () => $('exportDialog').close());
+$('exportDialog').addEventListener('click', (event) => { if (event.target === $('exportDialog')) $('exportDialog').close(); });
+
+function setExportFormat(fmt) {
+  document.querySelectorAll('[data-export-fmt]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.exportFmt === fmt));
+  });
+  document.querySelectorAll('[data-export-pane]').forEach((pane) => {
+    pane.hidden = pane.dataset.exportPane !== fmt;
+  });
+}
+document.querySelectorAll('[data-export-fmt]').forEach((btn) => {
+  btn.addEventListener('click', () => setExportFormat(btn.dataset.exportFmt));
+});
+
+function openExportDialog() {
+  const dlg = $('exportDialog');
+  if (!dlg) return;
+  const currentFile = $('fileActions').dataset.file || displayModel(current);
+  if (!currentFile) return;
+  $('exportDialogSub').textContent = current ? current.name : fileName(currentFile);
+  const choices = current ? modelChoices(current) : [];
+  const wrap = $('exportModelPickerWrap');
+  if (choices.length >= 2) {
+    wrap.hidden = false;
+    $('exportModelSelect').innerHTML = choices.map((c) => `<option value="${escape(c.file)}">${escape(c.label)}</option>`).join('');
+    if (choices.some((c) => c.file === currentFile)) $('exportModelSelect').value = currentFile;
+    else {
+      $('exportModelSelect').insertAdjacentHTML('afterbegin', `<option value="${escape(currentFile)}" selected>${escape(fileName(currentFile))}</option>`);
+    }
+  } else {
+    wrap.hidden = true;
+  }
+  setExportFormat('glb');
+  if (!dlg.open) dlg.showModal();
+}
+
+$('exportModelSelect').addEventListener('change', (event) => {
+  const file = event.target.value;
+  if (file) setDownload(file);
+});
 
 // what the Skins card needs from the page (viewer/studio/skins.js)
 const skinCtx = {
@@ -229,6 +529,8 @@ const skinCtx = {
     viewingSkin = skin.id;
     viewingStep = null;
     viewingPictures = false;
+    viewer.setTool('clay', false);
+    viewer.setTool('bones', false);
     if (asset.rigged && asset.clips.length) {
       // a character: its rest pose and every move, each wearing the skin (made once, then kept)
       const dress = async (file) => (await (await fetch(`/api/skins/${skin.id}/dressed?file=${encodeURIComponent(file)}`)).json()).file;
@@ -278,18 +580,114 @@ function stepLink(asset, stepId) {
   return file ? `${view} · <a class="step-dl" href="${escape(url(file))}" download="${escape(fileName(file))}">Download GLB</a>` : '';
 }
 
-/** The chips above the model: every version of it this asset has. */
+/** The chips above the model: every version of it this asset has, plus Compare when 2+ models exist. */
 function renderModelSwitch(asset) {
   const host = $('modelSwitch');
-  const choices = modelChoices(asset);
-  host.hidden = choices.length < 2;   // a single file needs no switcher
+  const choices = asset ? modelChoices(asset) : [];
+  const family = asset ? assets.filter((a) => (a.family || a.id) === (asset.family || asset.id)) : [];
+  const targets = asset ? compareTargets(asset, family) : [];
+  host.hidden = choices.length < 2 && targets.length < 2;
   if (host.hidden) { host.innerHTML = ''; return; }
   const active = activeChoice(choices, { step: viewingStep, latest: viewingPictures ? null : displayModel(asset) });
-  host.innerHTML = choices.map((choice) => `<button type="button" class="chip" data-model-step="${escape(choice.step)}" aria-pressed="${choice.step === active}">${escape(choice.label)}</button>`).join('');
+  const pills = choices.length >= 2
+    ? choices.map((choice) => `<button type="button" class="chip" data-model-step="${escape(choice.step)}" aria-pressed="${choice.step === active}">${escape(choice.label)}</button>`).join('')
+    : '';
+  const compareBtn = targets.length >= 2 && !viewingPictures && !viewingMaking
+    ? `<button type="button" class="chip compare-trigger" data-compare-toggle aria-pressed="${comparing}">⇄ Compare</button>`
+    : '';
+  host.innerHTML = pills + compareBtn;
   host.querySelectorAll('[data-model-step]').forEach((button) => {
-    button.addEventListener('click', () => showStep(asset, button.dataset.modelStep));
+    button.addEventListener('click', () => { stopCompare(); showStep(asset, button.dataset.modelStep); });
+  });
+  host.querySelector('[data-compare-toggle]')?.addEventListener('click', () => {
+    if (comparing) stopCompare({ restore: true }); else startCompare(asset);
   });
 }
+
+let comparing = false;
+let compareViewer = null;
+let compareList = [];
+let currentWipe = 50;
+
+function setWipe(pct) {
+  currentWipe = wipePercent(pct);
+  $('stage').style.setProperty('--wipe', `${currentWipe}%`);
+  $('wipeLine').setAttribute('aria-valuenow', String(currentWipe));
+}
+
+function stopCompare({ restore = false } = {}) {
+  if (!comparing) return;
+  comparing = false;
+  $('compareStage').hidden = true;
+  $('wipeLayer').hidden = true;
+  $('compareBar').hidden = true;
+  compareViewer?.showEmpty('');
+  if (restore && current) {
+    const file = activeStep ? stepFile(current, activeStep) : null;
+    if (activeStep && (file || activeStep === 'picture' || (activeStep === 'animated' && current.clips.length))) {
+      selectWorkspaceStep(activeStep);
+    } else {
+      show(current, { keepCamera: true, keepStep: true });
+    }
+    return;
+  }
+  if (current) renderModelSwitch(current);
+}
+
+function loadComparePair() {
+  if (!comparing || !compareList.length) return;
+  const left = compareList.find((t) => t.id === $('compareLeft').value) || compareList[0];
+  const right = compareList.find((t) => t.id === $('compareRight').value) || compareList[1] || left;
+  $('wipeLeftTag').textContent = left.label;
+  $('wipeRightTag').textContent = right.label;
+  const cam = viewer.getCameraState();
+  viewer.setClips([]);
+  viewer.load(url(left.file), { label: left.label, keepCamera: Boolean(cam) });
+  if (!compareViewer) {
+    compareViewer = createStudioViewer({ stage: $('compareStage'), logoUrl: LOGO, interactive: false });
+  }
+  compareViewer.load(url(right.file), { label: right.label });
+  requestAnimationFrame(() => {
+    window.dispatchEvent(new Event('resize'));
+    const state = viewer.getCameraState();
+    if (state) compareViewer.syncCamera(state);
+  });
+}
+
+function startCompare(asset) {
+  const family = assets.filter((a) => (a.family || a.id) === (asset.family || asset.id));
+  compareList = compareTargets(asset, family);
+  if (compareList.length < 2) return;
+  comparing = true;
+  const opts = compareList.map((t) => `<option value="${escape(t.id)}">${escape(t.label)}</option>`).join('');
+  $('compareLeft').innerHTML = opts;
+  $('compareRight').innerHTML = opts;
+  $('compareLeft').value = compareList[0].id;
+  $('compareRight').value = compareList[compareList.length - 1].id;
+  $('compareStage').hidden = false;
+  $('wipeLayer').hidden = false;
+  $('compareBar').hidden = false;
+  setWipe(50);
+  renderModelSwitch(asset);
+  loadComparePair();
+}
+
+$('compareLeft').addEventListener('change', loadComparePair);
+$('compareRight').addEventListener('change', loadComparePair);
+$('compareClose').addEventListener('click', () => stopCompare({ restore: true }));
+$('wipeLine').addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  const stage = $('stage');
+  trackPointer($('wipeLine'), event, (e) => {
+    const rect = stage.getBoundingClientRect();
+    if (rect.width > 0) setWipe(((e.clientX - rect.left) / rect.width) * 100);
+  });
+});
+$('wipeLine').addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowLeft') { event.preventDefault(); setWipe(currentWipe - 5); }
+  if (event.key === 'ArrowRight') { event.preventDefault(); setWipe(currentWipe + 5); }
+  if (event.key === 'Escape') stopCompare({ restore: true });
+});
 
 /** Show one step's own model. The file the asset opens on goes through show(), so a rigged
  *  character keeps its moves. Switching pills on the same asset keeps the camera orbit. */
@@ -299,6 +697,8 @@ function showStep(asset, stepId) {
   if (!file || file === displayModel(asset) || viewingStep === stepId) { show(asset, { keepCamera }); return; }
   viewingStep = stepId;
   viewingPictures = false;
+  viewer.setTool('clay', false);
+  viewer.setTool('bones', stepId === 'rigged');
   viewer.setFacing(null);
   viewer.setClips([]);
   const label = STEPS.find((step) => step.id === stepId)?.label
@@ -311,16 +711,63 @@ function showStep(asset, stepId) {
   $('vMeta').textContent = label;
 }
 
+function updateExportHints(file) {
+  const nameEl = $('exportFilename');
+  nameEl.textContent = file ? `File: ${fileName(file)}` : '';
+  nameEl.hidden = !file;
+
+  const moveTip = $('exportMoveTip');
+  const isClip = Boolean(current?.clips?.some((c) => c.file === file));
+  if (isClip) {
+    moveTip.textContent = 'Includes this animation clip.';
+    moveTip.hidden = false;
+  } else if (current?.clips?.length) {
+    moveTip.textContent = `This file is the rest pose. To download one of your ${current.clips.length} move${current.clips.length === 1 ? '' : 's'}, pick it in the Animate step first.`;
+    moveTip.hidden = false;
+  } else {
+    moveTip.hidden = true;
+  }
+
+  const printTip = $('exportPrintTip');
+  const hasHighRes = Boolean(current?.ultradetail_best || current?.ultradetail_fast || current?.model);
+  const isLowPoly = Boolean(file) && (file === current?.finished || file === current?.rigged || isClip);
+  if (hasHighRes && isLowPoly) {
+    printTip.textContent = 'Tip: pick 3D model or Ultra detail above for a sharper 3D print.';
+    printTip.hidden = false;
+  } else {
+    printTip.hidden = true;
+  }
+}
+
 function setDownload(file) {
   const download = $('download');
   download.hidden = !file;
-  if (file) { download.href = url(file); download.setAttribute('download', fileName(file)); }
+  $('journeyExport').disabled = !file;
+  $('exportSummary').hidden = !file;
+  if (file) {
+    download.href = url(file);
+    download.setAttribute('download', fileName(file));
+    $('exportSummaryText').textContent = fileName(file);
+  }
+  updateExportHints(file);
   showModelInfo(file);
 }
 
 // The stats and path of the file the panel's Download button points at. A newer file wins a
 // race: the answer for one the user has already moved on from is dropped.
 let infoFor = null;
+let stageStatsHidden = false;
+let lastStatsRows = [];
+
+function renderStageStats() {
+  const canShow = lastStatsRows.length > 0 && !viewingPictures && !viewingMaking;
+  $('stageStats').hidden = !canShow || stageStatsHidden;
+  $('stageStatsShow').hidden = !canShow || !stageStatsHidden;
+}
+
+$('stageStatsHide').addEventListener('click', () => { stageStatsHidden = true; renderStageStats(); });
+$('stageStatsShow').addEventListener('click', () => { stageStatsHidden = false; renderStageStats(); });
+
 async function showModelInfo(file) {
   infoFor = file;
   const stats = $('modelStats');
@@ -328,18 +775,30 @@ async function showModelInfo(file) {
   $('fileCard').hidden = true;
   $('robloxResult').hidden = true;
   $('printResult').hidden = true;
-  $('printOptions').hidden = true;
   $('ultraDetailPanel').hidden = true;
-  if (!file) return;
+  if (!file) {
+    lastStatsRows = [];
+    renderStageStats();
+    return;
+  }
   const response = await fetch(`/api/model-info?file=${encodeURIComponent(file)}`).catch(() => null);
   const info = response?.ok ? await response.json() : null;
   if (infoFor !== file || !info) return;
   const tips = { Triangles: 'GLB files store triangles only, so there is no quad count.' };
-  stats.innerHTML = statsRows(info.stats).map(([label, value]) => {
+  const rows = statsRows(info.stats);
+  lastStatsRows = rows;
+  const rowsHtml = rows.map(([label, value]) => {
     const classes = [tips[label] && 'tip-left', label === 'Textures' && 'wide'].filter(Boolean).join(' ');
     return `<div${classes ? ` class="${classes}"` : ''}${tips[label] ? ` data-tip="${escape(tips[label])}"` : ''}><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`;
   }).join('');
+  stats.innerHTML = rowsHtml;
   stats.hidden = !info.stats;
+  $('stageStatsList').innerHTML = rowsHtml;
+  renderStageStats();
+  const summaryBits = rows
+    .filter(([label]) => label === 'Triangles' || label === 'File size')
+    .map(([label, v]) => (label === 'Triangles' ? `${v} triangles` : v));
+  if (summaryBits.length) $('exportSummaryText').textContent = summaryBits.join(' · ');
   $('revealBtn').hidden = !canReveal(location.hostname);
   $('fileCard').hidden = false;
   actions.dataset.file = info.file;
@@ -347,8 +806,13 @@ async function showModelInfo(file) {
   actions.dataset.image = current?.picture || '';
   actions.dataset.sourceModel = current?.model || '';
   const hasUltra = Boolean(current?.ultradetail_best || current?.ultradetail_fast);
-  $('ultraBakeRow').hidden = !hasUltra;
-  if (current?.picture) {
+  const onShapeStep = activeStep === 'model';
+  const onPaintStep = activeStep === 'paint';
+  const showUltraForStep = Boolean(current?.picture) && (onShapeStep || (onPaintStep && hasUltra) || Boolean(activeUltraDetailJob));
+  $('ultraSculptRow').hidden = onPaintStep && !activeUltraDetailJob;
+  $('ultraBakeRow').hidden = !hasUltra || onShapeStep;
+  $('ultraDetailTitle').textContent = onPaintStep ? 'Paint Ultra sculpt' : 'Ultra detail sculpt';
+  if (showUltraForStep) {
     $('ultraDetailPanel').hidden = false;
     if (activeUltraDetailJob) $('ultraDetailPanel').open = true;
     fetchUltraDetailStatus().then((st) => {
@@ -393,10 +857,6 @@ $('robloxBtn').addEventListener('click', async (event) => {
   }
 });
 
-$('printBtn').addEventListener('click', () => {
-  $('printOptions').hidden = !$('printOptions').hidden;
-});
-
 $('printGoBtn').addEventListener('click', async () => {
   const file = $('fileActions').dataset.file;
   const format = $('printFormat').value;
@@ -407,7 +867,7 @@ $('printGoBtn').addEventListener('click', async () => {
   goBtn.textContent = 'Saving…';
   const { ok, payload } = await runPrintExport({ file, format, heightMm });
   goBtn.disabled = false;
-  goBtn.textContent = 'Save';
+  goBtn.textContent = 'Save 3D print file';
   if ($('fileActions').dataset.file !== file) return;
   const lines = ok ? printExportLines(payload)
     : [{ level: 'fail', text: payload?.error || 'Could not export for 3D printing.' }];
@@ -651,7 +1111,8 @@ const ctx = {
   },
 };
 
-function show(asset, { keepCamera = false } = {}) {
+function show(asset, { keepCamera = false, keepStep = false } = {}) {
+  stopCompare();
   closeSheet($('stage'));   // Create/Activity/How to use/About cover the viewer; get them out of the way
   const sameAsset = asset && asset === current;
   current = asset;
@@ -659,15 +1120,22 @@ function show(asset, { keepCamera = false } = {}) {
   viewingPictures = false;
   viewingStep = null;
   viewingSkin = null;
+  if (!sameAsset || !keepStep) activeStep = defaultActiveStep(asset);
+  viewer.setTool('clay', activeStep === 'model');
+  viewer.setTool('bones', activeStep === 'rigged');
   if (!sameAsset) $('ultraDetailPanel').open = Boolean(activeUltraDetailJob);
   $('progress').hidden = true;
+  if (asset) setView('workspace', { hash: routeHash('workspace', asset.id) });
   renderLibrary();
   $('vTitle').textContent = asset?.name ?? '';
   $('vTitle').classList.toggle('long', (asset?.name ?? '').length > 60);
   $('vMeta').textContent = asset ? statusText(asset) : '';
   if (!asset) {
-    viewer.showEmpty('Nothing to show yet. Pick an asset on the left.');
+    viewer.showEmpty('Nothing to show yet. Pick an asset from your Library.');
+    $('journeySteps').innerHTML = '';
+    $('stageBanner').hidden = true;
     $('steps').innerHTML = '';
+    $('stepNextRow').hidden = true;
     renderModelSwitch(null);
     return;
   }
@@ -690,13 +1158,69 @@ function show(asset, { keepCamera = false } = {}) {
     else if (asset.picture) {
       const inRun = making && !making.finished && !making.failed && making.made?.picture === asset.picture;
       viewer.showImage(fresh(asset.picture), inRun ? 'Being made into 3D now. Its progress is above.'
-        : 'A picture so far. Make it 3D from the Steps panel.', freshBack(asset), undefined, freshSides(asset));
+        : 'A picture so far. Click 3D shape on the left to build it.', freshBack(asset), undefined, freshSides(asset));
     }
     else viewer.showEmpty('Nothing to show for this asset yet.');
   }
 }
 
+// Quick Preview modal on Library cards (lazy-mounted viewer so it costs nothing until opened)
+let previewViewer = null;
+let previewAsset = null;
+
+function closeLibraryPreview() {
+  const dlg = $('libraryPreview');
+  if (dlg?.open) dlg.close();
+  previewAsset = null;
+  previewViewer?.setClips([]);
+  previewViewer?.showEmpty('');
+}
+
+function openLibraryPreview(asset) {
+  if (!asset) return;
+  previewAsset = asset;
+  const dlg = $('libraryPreview');
+  $('previewTitle').textContent = asset.name;
+  $('previewMeta').textContent = statusText(asset);
+  if (!previewViewer) {
+    previewViewer = createStudioViewer({ stage: $('previewStage'), logoUrl: LOGO });
+  }
+  if (!dlg.open) dlg.showModal();
+  requestAnimationFrame(() => {
+    window.dispatchEvent(new Event('resize'));
+    previewViewer.setFacing(asset.rigged && (asset.clips.length || displayModel(asset) === asset.rigged) ? asset.facing : null);
+    if (asset.kind === 'character' && asset.clips.length) {
+      const prefer = ['idle', 'walk'].map((name) => asset.clips.findIndex((c) => c.name === name)).find((i) => i >= 0);
+      previewViewer.setClips(asset.clips.map((c) => ({ name: c.name.replace(/_/g, ' '), url: url(c.file), file: c.file })), { restUrl: url(asset.rigged), index: prefer ?? 0 });
+    } else if (asset.kind === 'prop set' && asset.props.length) {
+      previewViewer.setClips(asset.props.map((p) => ({ name: p.name.replace(/[_-]/g, ' '), url: url(p.file), file: p.file })), { still: true });
+    } else {
+      previewViewer.setClips([]);
+      const model = displayModel(asset);
+      if (model) previewViewer.load(url(model), { label: asset.name });
+      else if (asset.picture) previewViewer.showImage(fresh(asset.picture), 'Picture preview', freshBack(asset), undefined, freshSides(asset));
+      else previewViewer.showEmpty('Nothing to preview yet.');
+    }
+  });
+}
+
+$('previewCloseBtn').addEventListener('click', closeLibraryPreview);
+$('libraryPreview').addEventListener('cancel', (event) => { event.preventDefault(); closeLibraryPreview(); });
+$('libraryPreview').addEventListener('click', (event) => { if (event.target === $('libraryPreview')) closeLibraryPreview(); });
+$('previewOpenBtn').addEventListener('click', () => {
+  const target = previewAsset;
+  closeLibraryPreview();
+  if (target) show(target);
+});
+
 $('assetList').addEventListener('click', (event) => {
+  const previewBtn = event.target.closest('[data-preview]');
+  if (previewBtn) {
+    event.stopPropagation();
+    const asset = assets.find((a) => a.id === previewBtn.dataset.preview);
+    if (asset) openLibraryPreview(asset);
+    return;
+  }
   const toggle = event.target.closest('[data-family]');
   if (toggle) {
     const key = toggle.dataset.family;
@@ -709,7 +1233,7 @@ $('assetList').addEventListener('click', (event) => {
   if (button.dataset.making != null) { showMaking(); return; }
   const asset = assets.find((a) => a.id === button.dataset.id);
   if (asset?.picture && createHandle?.canUseLibraryPicture()) { useLibraryPicture(asset); return; }
-  if (asset && (asset !== current || viewingMaking)) show(asset);
+  if (shouldOpenFromLibrary(asset, { current, viewingMaking, activeView })) show(asset);
 });
 
 $('search').addEventListener('input', (event) => { query = event.target.value; limit = 30; renderLibrary(); });
@@ -843,10 +1367,33 @@ async function loadTools() {
 
 // ------------------------------------------------------------------ Create
 function openCreateSheet(prefill = null) {
-  closeSheet($('stage'));
-  createHandle = openCreate({ stage: $('stage'), recipes, engines, presets, frontBack, pictureEngines, prefill,
-    onSourceChange: () => { libraryInputId = null; renderLibrary(); }, onStart: (plan) => startChain(plan) });
+  openStageSheet(() => {
+    closeSheet($('stage'));
+    createHandle = openCreate({ stage: $('stage'), recipes, engines, presets, frontBack, pictureEngines, prefill,
+      libraryPictures: assets, onPickLibraryPicture: (asset) => useLibraryPicture(asset),
+      onSourceChange: () => { libraryInputId = null; renderLibrary(); }, onStart: (plan) => startChain(plan) });
+  }, { isCreate: true, hash: routeHash('create') });
 }
+
+function showLibraryView() {
+  stopCompare();
+  clearPictureOverlay();
+  viewer.setTool('clay', false);
+  viewer.setTool('bones', false);
+  $('originalInset').hidden = true;
+  $('originalToggle').setAttribute('aria-pressed', 'false');
+  closeSheet($('stage'));
+  setView('library', { hash: routeHash('library') });
+  renderLibrary();
+}
+
+$('navLibrary').addEventListener('click', () => showLibraryView());
+$('brandLink').addEventListener('click', (event) => { event.preventDefault(); showLibraryView(); });
+$('backToLibrary').addEventListener('click', () => showLibraryView());
+$('navCreate').addEventListener('click', () => {
+  if (making && !making.failed && !making.finished) { showMaking(); return; }
+  openCreateSheet();
+});
 
 async function useLibraryPicture(asset) {
   return libraryPictureLoader.load(asset);
@@ -865,15 +1412,16 @@ function makingRow() {
   const pips = making.plan.steps.map((s) => `<i class="${making.done.includes(s) ? 'done' : s === making.current && !making.cancelled ? (making.failed ? 'stop' : 'run') : ''}"></i>`).join('');
   const thumb = making.made.picture ? `<img src="${url(making.made.picture)}" alt="">` : `<img class="mark glow" src="${LOGO}" alt="">`;
   const status = making.cancelled ? 'Cancelled' : making.failed ? stoppedLine(making.current) : making.finished ? 'Done' : `${STEP_LABELS[making.current] || 'Starting'}… step ${Math.min(done + 1, n)} of ${n}`;
-  return `<li><button class="asset making" data-making aria-current="${viewingMaking}">
+  return `<li class="asset-card"><button class="asset making" data-making aria-current="${viewingMaking}">
     <span class="thumb">${thumb}</span>
-    <span style="min-width:0"><span class="nm">${escape(making.title)}</span><span class="st"><span class="pips" aria-hidden="true">${pips}</span>${escape(status)}</span></span>
+    <span class="card-body"><span class="nm">${escape(making.title)}</span><span class="card-meta"><span class="pips" aria-hidden="true">${pips}</span></span><span class="card-status"><span class="status-dot in-progress" aria-hidden="true"></span>${escape(status)}</span></span>
   </button></li>`;
 }
 
 /** The viewer, Steps and Library while Create is making something. */
 function showMaking() {
   if (!making) return;
+  setView('workspace');
   closeSheet($('stage'));
   viewingMaking = true;
   renderModelSwitch(null);
@@ -885,6 +1433,18 @@ function showMaking() {
   viewer.setFacing(null);  // a run in progress shows its files as they come
   setDownload(null);
   $('sideKind').textContent = { character: 'Character', prop: 'Prop', set: 'Prop set', picture: 'Picture' }[making.plan.want] || '';
+  $('stepHeading').textContent = 'Building…';
+  $('stepWhy').hidden = true;
+  $('stepNextRow').hidden = true;
+  $('stageBannerTitle').textContent = STEP_LABELS[making.current] || 'Starting';
+  $('stageBannerSub').textContent = `Step ${Math.min(making.done.length + 1, making.plan.steps.length)} of ${making.plan.steps.length}`;
+  $('stageBanner').hidden = false;
+  $('journeySteps').innerHTML = making.plan.steps.map((step, i) => {
+    const state = making.done.includes(step) ? 'done' : step === making.current ? 'now' : 'later';
+    const dot = state === 'done' ? '✓' : making.cancelled && step === making.current ? '–' : making.failed && step === making.current ? '■' : i + 1;
+    const sum = state === 'done' ? (duration(making.seconds?.[step]) || 'Done') : state === 'now' ? (making.cancelled ? 'Cancelled' : making.failed ? 'Stopped' : 'Running…') : 'Waiting';
+    return `<li><div class="j-step ${state}" aria-current="${step === making.current ? 'step' : 'false'}"><span class="j-num">${dot}</span><span class="j-text"><span class="j-label">${STEP_LABELS[step]}</span><span class="j-sub">${sum}</span></span></div></li>`;
+  }).join('');
   $('steps').innerHTML = making.plan.steps.map((step, i) => {
     const state = making.done.includes(step) ? 'done' : step === making.current ? 'now' : 'later';
     const dot = state === 'done' ? '✓' : making.cancelled && step === making.current ? '–' : making.failed && step === making.current ? '■' : i + 1;
@@ -1073,7 +1633,7 @@ async function runningChain() {
   catch { return null; }  // an older server without runs: nothing to resume
 }
 
-// open on a run still going, else on Create; the Library beside it holds the recent work
+// open on a run still going, else the hashed route, else Library (or Create when empty)
 async function boot() {
   usageNotice(() => openAbout($('stage')));   // also sends the daily count, unless sharing is off
   await loadTools();
@@ -1081,7 +1641,12 @@ async function boot() {
   const running = await runningChain();
   if (openingView(running) === 'running') {
     if (!making) startChain({ steps: running.steps, description: running.title, firstMove: running.first_move, want: running.want }, running.id);
-  } else if (!showLinked()) openCreateSheet();
+    return;
+  }
+  const route = parseRoute(location.hash);
+  if (route.view === 'workspace' && route.assetId && showLinked()) return;
+  if (route.view === 'create' || !assets.length) { openCreateSheet(); return; }
+  showLibraryView();
 }
 
 // an agent's "open in the studio" link: studio.html#asset=<id>
@@ -1093,7 +1658,10 @@ function showLinked() {
   return true;
 }
 window.addEventListener('hashchange', async () => {
-  if (linkedAssetId(location.hash) && !assets.some((a) => a.id === linkedAssetId(location.hash))) await refreshAssets();
+  const route = parseRoute(location.hash);
+  if (route.view === 'library') { showLibraryView(); return; }
+  if (route.view === 'create') { openCreateSheet(); return; }
+  if (route.assetId && !assets.some((a) => a.id === route.assetId)) await refreshAssets();
   showLinked();
 });
 
@@ -1135,12 +1703,31 @@ let openedUrl = null;
 
 function openFile(file) {
   if (!file) return;
+  stopCompare();
+  clearPictureOverlay();
+  viewer.setTool('clay', false);
+  viewer.setTool('bones', false);
+  $('originalInset').hidden = true;
+  $('originalToggle').setAttribute('aria-pressed', 'false');
+  setView('workspace');
   closeSheet($('stage'));
   current = null;
   viewingMaking = false;
   $('progress').hidden = true;
   renderLibrary();
   $('hideBtn').hidden = true;
+  $('deleteBtn').hidden = true;
+  $('mainBtn').hidden = true;
+  $('stageBanner').hidden = true;
+  $('sourcePics').hidden = true;
+  $('stepNextRow').hidden = true;
+  $('stepWhy').hidden = true;
+  $('ultraDetailPanel').hidden = true;
+  $('journeySteps').innerHTML = '';
+  $('versionSwitch').hidden = true;
+  $('journeyNext').hidden = true;
+  $('stepHeading').textContent = 'Local GLB';
+  renderModelSwitch(null);
   setDownload(null);
   $('sideKind').textContent = '';
   $('vTitle').textContent = file.name;
@@ -1171,12 +1758,12 @@ window.addEventListener('drop', (event) => {
   openFile(event.dataTransfer?.files?.[0]);
 });
 
-$('guideBtn').addEventListener('click', () => openGuide($('stage')));
-$('activityBtn').addEventListener('click', () => openActivity($('stage')));
-$('addonsBtn').addEventListener('click', () => openAddons($('stage')));
-$('newsBtn').addEventListener('click', () => openNews($('stage'), $('newsBtn')));
+$('guideBtn').addEventListener('click', () => openStageSheet(() => openGuide($('stage'))));
+$('activityBtn').addEventListener('click', () => openStageSheet(() => openActivity($('stage'))));
+$('addonsBtn').addEventListener('click', () => openStageSheet(() => openAddons($('stage'))));
+$('newsBtn').addEventListener('click', () => openStageSheet(() => openNews($('stage'), $('newsBtn'))));
 refreshNews($('newsBtn'));   // the count only: the list opens when the person asks
-$('aboutBtn').addEventListener('click', () => openAbout($('stage')));
-$('reportBtn').addEventListener('click', () => openReport($('stage')));
+$('aboutBtn').addEventListener('click', () => openStageSheet(() => openAbout($('stage'))));
+$('reportBtn').addEventListener('click', () => openStageSheet(() => openReport($('stage'))));
 
 boot();

@@ -93,6 +93,19 @@ SHAPE_LOAD_ENV = "PIXAL3D_LOAD_SHAPE"
 SHAPE_MARKER = SHAPE_LOAD_ENV.encode()
 SHAPE_SUFFIX = ".shape.bin"
 
+# `--shape-only` asks trellis-cli for geometry only (`--no-texture`), which writes its raw
+# decoded mesh (~4.8M triangles, ~85 MB). When trellis-cli supports `--dump-post`, we take
+# its own narrow-band remeshed surface (the same clean mesh Paint uses), cut it to
+# `GREY_FACES` (~1M triangles), drop tiny loose specks, and replace the displayed GLB while
+# leaving `.shape.bin` untouched.
+GREY_FACES = 1_000_000
+GREY_DUMP_SUFFIX = ".grey.post.bin"
+SPECK_FRACTION = 0.03
+DUMP_TO_RAW = {
+    "front + back": np.array([[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]]),
+    "single picture": np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]]),
+}
+
 STAGES = ["stage", "views", "ss", "shape", "decode", "texture", "write"]
 STAGE_LABELS = {
     "views": "Preparing view",
@@ -123,20 +136,23 @@ LICENSE_URL = PROFILE.license_url
 def manifest(image: Path, output: Path, *, res: int, seed: int, fov: float, gss: float,
              gsh: float | None, matted: bool, matted_here: bool,
              seconds: float, steps: int = DEFAULT_STEPS,
-             matte_model: str | None = None) -> dict[str, object]:
+             matte_model: str | None = None, shape_only: bool = False) -> dict[str, object]:
     """The run's provenance record, written beside the GLB as `<output>.provenance.json`.
 
     Same place and shape as the Hunyuan route's manifest, so the viewer serves it as the
     job's manifest without special-casing, plus the licence and file hashes.
     """
+    params: dict[str, object] = {"res": res, "seed": seed, "fov": fov, "gss": gss, "gsh": gsh,
+                                 "matted": matted, "steps": steps}
+    if shape_only:
+        params["shape_only"] = True
     return {
         "schema_version": 1,
         "backend": "pixal3d",
         "input": {"path": str(image), "sha256": sha256_file(image)},
         "output": {"path": str(output), "sha256": sha256_file(output),
                    "classification": PROFILE.classification},
-        "parameters": {"res": res, "seed": seed, "fov": fov, "gss": gss, "gsh": gsh,
-                       "matted": matted, "steps": steps},
+        "parameters": params,
         "license": {"name": LICENSE_NAME, "url": LICENSE_URL},
         "components": [{
             "component": f"rembg/{matte_model}",
@@ -288,13 +304,16 @@ def write_front_back_views(front, back, model_dir: Path, paint_dir: Path) -> Non
 
 def build_multiview_command(views: Path, output: Path, res: int, seed: int,
                             models: Path = MV_MODELS, cli: Path = CLI,
-                            gss: float = DEFAULT_GSS, gsh: float | None = None) -> list[str]:
+                            gss: float = DEFAULT_GSS, gsh: float | None = None,
+                            shape_only: bool = False) -> list[str]:
     """The `trellis-cli` invocation for a front + back run: cameras come from `views`."""
     command = [str(cli), "--views", str(views), "--models", str(models),
                "--pixal3d-weights", "mv", "--res", str(res), "--seed", str(seed),
                "--gss", str(gss)]
     if gsh is not None:
         command += ["--gsh", str(gsh)]
+    if shape_only:
+        command.append("--no-texture")
     return command + [str(output)]
 
 
@@ -400,6 +419,7 @@ def build_command(
     image: Path, output: Path, res: int, seed: int, fov: float,
     models: Path = MODELS, cli: Path = CLI, matted: bool = True,
     gss: float = DEFAULT_GSS, gsh: float | None = None,
+    shape_only: bool = False,
 ) -> list[str]:
     """The `trellis-cli` invocation.
 
@@ -427,6 +447,8 @@ def build_command(
     ]
     if gsh is not None:
         command += ["--gsh", str(gsh)]
+    if shape_only:
+        command.append("--no-texture")
     return command + [str(output)]
 
 
@@ -694,12 +716,122 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
              "pictures (same pose, same front/back setup as the run that saved it). Same "
              "mesh and UVs, so the new paint is a skin for the old model",
     )
+    parser.add_argument(
+        "--shape-only", action="store_true",
+        help="build the grey 3D geometry only (skips texture flow and baking) and save "
+             "<output>.shape.bin so Paint can texture the exact same shape later",
+    )
     return parser.parse_args(argv)
+
+
+def read_dump_mesh(dump: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Read the clean remeshed surface from trellis-cli's post-process dump."""
+    with dump.open("rb") as handle:
+        header = handle.read(16)
+        if len(header) < 16:
+            raise ValueError(f"{dump.name} is too short for a clean-up dump")
+        vertices, faces, _voxels, _res = np.frombuffer(header, "<i4")
+        if vertices <= 0 or faces <= 0:
+            raise ValueError(f"{dump.name} holds no mesh (V={vertices} F={faces})")
+        points = np.fromfile(handle, "<f4", int(vertices) * 3)
+        triangles = np.fromfile(handle, "<i4", int(faces) * 3)
+    if points.size != vertices * 3 or triangles.size != faces * 3:
+        raise ValueError(f"{dump.name} was not written completely")
+    triangles = triangles.reshape(-1, 3)
+    if triangles.min() < 0 or triangles.max() >= vertices:
+        raise ValueError(f"{dump.name} has faces pointing past its vertices")
+    return points.reshape(-1, 3), triangles
+
+
+def _bounds(points: np.ndarray) -> np.ndarray:
+    return np.array([points.min(0), points.max(0)])
+
+
+def dump_frame(points: np.ndarray, raw_bounds: np.ndarray) -> np.ndarray | None:
+    """Return the rotation aligning the dump mesh to the raw GLB bounds, or None."""
+    from image_to_3dlab.pixal3d_native import frame_problem
+
+    best, best_miss = None, None
+    size = float(np.ptp(raw_bounds, axis=0).max()) or 1.0
+    for turn in DUMP_TO_RAW.values():
+        moved = _bounds(points @ turn.T)
+        if frame_problem(raw_bounds, moved) is not None:
+            continue
+        miss = float(np.abs(raw_bounds - moved).max()) / size
+        if best_miss is None or miss < best_miss:
+            best, best_miss = turn, miss
+    return best
+
+
+def drop_specks(points: np.ndarray, triangles: np.ndarray,
+                fraction: float = SPECK_FRACTION) -> tuple[np.ndarray, np.ndarray]:
+    """Drop connected components smaller than `fraction` of the largest component."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    count = len(points)
+    edges = np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]]])
+    graph = coo_matrix((np.ones(len(edges), np.int8), (edges[:, 0], edges[:, 1])), shape=(count, count))
+    _, label = connected_components(graph, directed=False)
+    piece = label[triangles[:, 0]]
+    sizes = np.bincount(piece)
+    keep = sizes[piece] >= fraction * sizes.max()
+    kept = triangles[keep]
+    used, new_index = np.unique(kept, return_inverse=True)
+    return points[used], new_index.reshape(-1, 3).astype(np.int32)
+
+
+def cut_grey_glb(path: Path, faces: int = GREY_FACES) -> int:
+    """Fallback decimation for an unpatched trellis-cli without `--dump-post`."""
+    import fast_simplification
+    import trimesh
+
+    mesh = trimesh.load(path, force="mesh", process=False)
+    if len(mesh.faces) > faces:
+        verts, tris = fast_simplification.simplify(
+            np.asarray(mesh.vertices, np.float32),
+            np.asarray(mesh.faces, np.int32),
+            target_count=faces,
+        )
+        mesh = trimesh.Trimesh(verts, tris, process=False)
+    partial = path.with_name(path.name + ".clean")
+    mesh.export(partial, file_type="glb")
+    partial.replace(path)
+    return len(mesh.faces)
+
+
+def clean_grey(dump: Path, raw: Path, faces: int = GREY_FACES) -> int | None:
+    """Replace the raw grey GLB at `raw` with trellis-cli's remeshed surface cut to `faces`."""
+    import fast_simplification
+    import trimesh
+
+    try:
+        points, triangles = read_dump_mesh(dump)
+    except (OSError, ValueError) as error:
+        print(f"[pixal3d] note: clean grey model not made ({error})", flush=True)
+        return None
+    raw_mesh = trimesh.load(raw, force="mesh", process=False)
+    turn = dump_frame(points, _bounds(np.asarray(raw_mesh.vertices)))
+    if turn is None:
+        print("[pixal3d] note: clean grey model not made (bounds did not match raw mesh)",
+              flush=True)
+        return None
+    if len(triangles) > faces:
+        points, triangles = fast_simplification.simplify(
+            points.astype(np.float32), triangles.astype(np.int32), target_count=faces)
+    points, triangles = drop_specks(np.asarray(points), np.asarray(triangles))
+    mesh = trimesh.Trimesh(np.asarray(points, np.float64) @ turn.T, triangles, process=False)
+    partial = raw.with_name(raw.name + ".clean")
+    mesh.export(partial, file_type="glb")
+    partial.replace(raw)
+    return len(mesh.faces)
 
 
 def main() -> int:
     args = parse_args()
 
+    if args.shape_only and args.reuse_shape is not None:
+        raise SystemExit("--shape-only and --reuse-shape cannot be used together")
     problem = views_problem(args.back, args.right, args.left)
     if problem:
         raise SystemExit(problem)
@@ -784,21 +916,27 @@ def main() -> int:
             print("[pixal3d] four views: Finish leaves Pixel Match off for this model (the paint can "
                   "drift); --pixel-match here or in retopo_repaint.py turns it on", flush=True)
         command = build_multiview_command(model_views, args.output, args.res, args.seed,
-                                          args.models, args.cli, args.gss, args.gsh)
+                                          args.models, args.cli, args.gss, args.gsh,
+                                          shape_only=args.shape_only)
         print(f"[pixal3d] {' + '.join(side for side in SIDE_ORDER if side in cuts)}: "
               f"{image.name} + {back.name}", flush=True)
     else:
         command = build_command(
             image, args.output, args.res, args.seed, args.fov,
             args.models, args.cli, matted, args.gss, args.gsh,
+            shape_only=args.shape_only,
         )
-    print(f"[pixal3d] res={args.res} seed={args.seed} gss={args.gss} matted={matted}",
+    print(f"[pixal3d] res={args.res} seed={args.seed} gss={args.gss} matted={matted}"
+          f"{' shape_only=True' if args.shape_only else ''}",
           flush=True)
     print(f"[pixal3d] {steps_note}", flush=True)
 
-    dump = args.output.with_suffix(DUMP_SUFFIX) if dump_supported(args.cli) else None
-    if dump is not None:
-        command = with_dump(command, dump)
+    dump = args.output.with_suffix(DUMP_SUFFIX) if (not args.shape_only and dump_supported(args.cli)) else None
+    grey_dump = (args.output.with_name(args.output.stem + GREY_DUMP_SUFFIX)
+                 if (args.shape_only and dump_supported(args.cli)) else None)
+    active_dump = dump or grey_dump
+    if active_dump is not None:
+        command = with_dump(command, active_dump)
     load_shape = args.reuse_shape.resolve() if args.reuse_shape is not None else None
     save_shape = (args.output.with_suffix(SHAPE_SUFFIX)
                   if load_shape is None and shape_supported(args.cli) else None)
@@ -807,7 +945,7 @@ def main() -> int:
     process = subprocess.Popen(
         command, cwd=str(PIXAL3D_ROOT), stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, text=True, bufsize=1,
-        env=run_env(steps, dump=dump is not None, save_shape=save_shape, load_shape=load_shape),
+        env=run_env(steps, dump=active_dump is not None, save_shape=save_shape, load_shape=load_shape),
     )
     assert process.stdout is not None
     seen_override = False
@@ -825,6 +963,16 @@ def main() -> int:
         raise SystemExit(f"trellis-cli exited with code {code}")
     if not args.output.is_file():
         raise SystemExit(f"trellis-cli exited 0 without writing {args.output}")
+    if args.shape_only:
+        cleaned_faces = None
+        if grey_dump is not None and grey_dump.is_file():
+            try:
+                cleaned_faces = clean_grey(grey_dump, args.output, faces=GREY_FACES)
+            finally:
+                grey_dump.unlink(missing_ok=True)
+        if cleaned_faces is None:
+            cleaned_faces = cut_grey_glb(args.output, faces=GREY_FACES)
+        print(f"[pixal3d] grey shape GLB ready: {cleaned_faces:,} triangles", flush=True)
     set_glb_generator(args.output)   # the manifest below hashes the file that ships
     face_front(args.output)
     added = store_views(args.output)   # after the turn, so the stored cameras are the turned ones
@@ -835,7 +983,7 @@ def main() -> int:
     record = manifest(args.image, args.output, res=args.res, seed=args.seed, fov=args.fov,
                       gss=args.gss, gsh=args.gsh, matted=matted, matted_here=matted_here,
                       matte_model=used_matte,
-                      seconds=seconds, steps=steps)
+                      seconds=seconds, steps=steps, shape_only=args.shape_only)
     if args.back is not None:
         record["back_input"] = {"path": str(args.back), "sha256": sha256_file(args.back)}
         for side in ("right", "left"):

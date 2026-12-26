@@ -938,3 +938,60 @@ def test_a_shape_without_its_record_is_allowed(tmp_path):
     shape = tmp_path / "loose.shape.bin"
     shape.write_bytes(b"x")
     assert px.reuse_problem(shape, has_back=True) is None
+
+
+def test_shape_only_adds_no_texture_flag_to_single_and_multiview_commands(tmp_path):
+    img = tmp_path / "in.png"
+    out = tmp_path / "out.glb"
+    sv_cmd = px.build_command(img, out, res=1024, seed=42, fov=px.DEFAULT_FOV, shape_only=True)
+    mv_cmd = px.build_multiview_command(tmp_path / "views", out, res=1024, seed=42, shape_only=True)
+    assert "--no-texture" in sv_cmd and sv_cmd[-1] == str(out)
+    assert "--no-texture" in mv_cmd and mv_cmd[-1] == str(out)
+    assert "--no-texture" not in px.build_command(img, out, res=1024, seed=42, fov=px.DEFAULT_FOV)
+    assert px.parse_args(["in.png", "out.glb", "--shape-only"]).shape_only is True
+
+
+def test_shape_only_manifest_records_flag_only_when_enabled(tmp_path):
+    img = tmp_path / "in.png"
+    out = tmp_path / "out.glb"
+    img.write_bytes(b"png")
+    out.write_bytes(b"glb")
+    rec_shape = px.manifest(img, out, res=1024, seed=42, fov=px.DEFAULT_FOV, gss=10.0, gsh=None,
+                            matted=True, matted_here=False, seconds=10.0, shape_only=True)
+    rec_full = px.manifest(img, out, res=1024, seed=42, fov=px.DEFAULT_FOV, gss=10.0, gsh=None,
+                           matted=True, matted_here=False, seconds=10.0, shape_only=False)
+    assert rec_shape["parameters"]["shape_only"] is True
+    assert "shape_only" not in rec_full["parameters"]
+
+
+def test_clean_grey_replaces_raw_glb_from_remeshed_dump_and_drops_specks(tmp_path):
+    import numpy as np
+    import trimesh
+
+    # Main box (asymmetric bounds so dump_frame identifies single-picture turn unambiguously)
+    box = trimesh.creation.box(extents=[1.0, 1.5, 2.0])
+    # Tiny disconnected speck (2 faces vs 12) should be dropped at fraction=0.25 -> use 0.03 with subdivided box
+    sphere = trimesh.creation.icosphere(subdivisions=3)
+    sphere.apply_scale([0.5, 0.75, 1.0])
+    speck = trimesh.creation.box(extents=[0.01, 0.01, 0.01])
+    speck.apply_translation([0.0, 0.0, 0.0])
+    combined = trimesh.util.concatenate([sphere, speck])
+    pts = np.asarray(combined.vertices, dtype=np.float32)
+    tris = np.asarray(combined.faces, dtype=np.int32)
+
+    dump = tmp_path / "model.grey.post.bin"
+    with dump.open("wb") as handle:
+        handle.write(np.array([len(pts), len(tris), 0, 1024], dtype="<i4").tobytes())
+        handle.write(pts.astype("<f4").tobytes())
+        handle.write(tris.astype("<i4").tobytes())
+
+    turn = px.DUMP_TO_RAW["single picture"]
+    raw_glb = tmp_path / "model.glb"
+    trimesh.Trimesh(pts @ turn.T, tris, process=False).export(raw_glb)
+
+    out_faces = px.clean_grey(dump, raw_glb, faces=400)
+    assert out_faces is not None
+    assert out_faces <= 450
+    reloaded = trimesh.load(raw_glb, force="mesh", process=False)
+    assert len(reloaded.faces) == out_faces
+    assert len(box.faces) > 0

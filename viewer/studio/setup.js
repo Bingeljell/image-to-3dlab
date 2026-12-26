@@ -696,7 +696,7 @@ async function gltfpackCard() {
         ? '<span class="setup-ready">✓ ready</span>'
         : '<a href="https://github.com/zeux/meshoptimizer/releases" target="_blank" rel="noopener">Get gltfpack</a>'}</div>
     </div>
-    <p class="setup-card-best">Makes the Props tab's files much smaller, ready for web games.
+    <p class="setup-card-best">Makes your prop files much smaller, ready for web games.
       Without it, props still work, just bigger.</p>`;
   if (tools && tools.gltfpack_installable) {
     const action = card.querySelector('.setup-card-action');

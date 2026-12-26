@@ -28,6 +28,19 @@ export function textureSettings(settings) {
   return { texture_size: Number(settings.texture) || 2048, drop_surface_maps: settings.surface === 'drop' };
 }
 
+const SPLIT_ENGINE_IDS = new Set(['pixal3d', 'trellis', 'trellis-space', 'trellis-cuda', 'trellis-rocm']);
+
+export function engineSupportsSplit(engine) {
+  return Boolean(engine && (engine.supportsSplit ?? SPLIT_ENGINE_IDS.has(engine.id)));
+}
+
+export function engineModeNote(engine) {
+  if (!engine) return '';
+  return engineSupportsSplit(engine)
+    ? 'Supports fast grey shape first (skip paint), or shape + paint together.'
+    : 'Builds shape and paint together in one step.';
+}
+
 /** The body for the step the asset can take next. `ctx` has engines, presets, url(). */
 export function stepBody(stepId, asset, ctx) {
   if (stepId === 'picture') {
@@ -40,13 +53,28 @@ export function stepBody(stepId, asset, ctx) {
     if (!asset.picture) return '<p class="hint">This asset has no picture on disk to build from.</p>';
     const [best, ...others] = ctx.engines;
     if (!best) return '<p class="hint">No 3D engine is installed yet. <a href="./setup.html">Install one in Setup</a>.</p>';
-    const body = `<p class="hint">Builds a textured 3D model from the picture. Takes a few minutes.</p>
-      <details class="adv"><summary>Advanced</summary>
-        <label class="field">Engine<select data-k="engine">${[best, ...others].map((e, i) => `<option value="${esc(e.id)}">${i ? '' : 'Best quality: '}${esc(e.label)}</option>`).join('')}</select></label>
-        <p class="hint" data-k="licence">${esc(best.license)}</p>
-      </details>
-      <button class="primary" data-run="model">${asset.model ? 'Make another 3D model' : 'Make 3D model'}</button>`;
-    return asset.model ? redoBox('Make another 3D model', 'Builds a new 3D model from the same picture. It shows up as a new version; the current one is kept.', body) : body;
+    const canSplit = engineSupportsSplit(best);
+    const engineSelect = `<label class="field">3D engine<select data-k="engine">${[best, ...others].map((e, i) => `<option value="${esc(e.id)}" data-split="${engineSupportsSplit(e) ? '1' : '0'}">${i ? '' : 'Best quality: '}${esc(e.label)}</option>`).join('')}</select></label>
+      <p class="hint" data-engine-mode>${esc(engineModeNote(best))}</p>
+      <p class="hint"><span data-k="licence">${esc(best.license)}</span>${others.length ? '' : ' · <a href="./setup.html">Install more engines in Setup</a>'}</p>`;
+    const actions = `<div class="row">
+      <button class="primary" data-run="model" data-shape-only${canSplit ? '' : ' hidden'}>Build grey shape (faster)</button>
+      <button class="${canSplit ? 'ghost' : 'primary'}" data-run="model" data-full-model>${asset.model ? 'Build shape + paint' : 'Make 3D model'}</button>
+    </div>`;
+    const body = `${asset.model ? '' : '<p class="hint">Builds a 3D model from your picture. Takes a few minutes.</p>'}${engineSelect}${actions}`;
+    return asset.model ? redoBox('Make another 3D model', 'Builds a new 3D shape or painted model from the same picture (or with another local engine). Kept as a new version.', body) : body;
+  }
+  if (stepId === 'paint') {
+    if (!asset.model) return '<p class="hint">Build a 3D shape first, then come back here to paint it.</p>';
+    if (asset.shape_cache && asset.picture) {
+      const rigNote = asset.shape_only && asset.rigged
+        ? ' Painting makes a new version from the saved shape; the skeleton does not carry over, so the painted version will need rigging again.'
+        : '';
+      const paintBody = `<p class="hint">Paints colour and textures directly onto your saved 3D shape — skips rebuilding geometry.${rigNote}</p>
+        <button class="primary" data-run="paint">${asset.shape_only ? 'Paint this shape' : 'Repaint this shape'}</button>`;
+      return asset.shape_only ? paintBody : redoBox('Repaint this shape', 'Paints the saved 3D shape again and keeps the result as a new version.', paintBody);
+    }
+    return '<p class="hint">Painted together with the 3D shape in one step. Build a grey shape with Pixal3D or TRELLIS.2 to run Shape and Paint separately.</p>';
   }
   if ((stepId === 'finished') && ctx.blenderReady === false) {
     return `<p class="hint">${asset.kind === 'prop set' ? 'Splitting into props' : 'Finish'} needs Blender, a free app,
@@ -58,9 +86,12 @@ export function stepBody(stepId, asset, ctx) {
       <button class="primary" data-run="finished">Split into props</button>`;
   }
   if (stepId === 'finished') {
+    if (asset.shape_only && !asset.finished) {
+      return '<p class="hint">This is a grey shape with no paint yet. Run <b>Paint</b> first to texture it, then come back here to finish it for games.</p>';
+    }
     const hero = heroCard(asset);
     const photo = asset.picture
-      ? '<label class="check"><input type="checkbox" data-k="photo" checked><span>Pixel Match <span class="hint">keeps your picture\'s sharp details on the front</span></span></label>'
+      ? '<label class="check"><input type="checkbox" data-k="photo" checked><span>Pixel Match <span class="hint">keeps your picture\'s sharp details on the model</span></span></label>'
       : '<p class="hint">No picture on disk for this model, so Pixel Match is skipped: Finish cleans up the mesh and re-bakes its own texture.</p>';
     const skipped = !asset.finished && asset.rigged
       ? '<p class="hint">Skipped so far. Finishing now makes a new finished model; rig it again to use it.</p>' : '';
@@ -80,7 +111,10 @@ export function stepBody(stepId, asset, ctx) {
   }
   if (stepId === 'rigged') {
     const both = asset.finished && asset.model;
-    const body = `<p class="hint">Adds a skeleton so it can move. About a minute. Works best on a character standing in an A-pose (a T-pose works too) with empty hands.</p>
+    const greyNote = asset.shape_only && !asset.finished
+      ? '<p class="hint">This is a grey shape with no paint yet. You can rig it now to test movement — painting it later makes a new version that will need rigging again.</p>'
+      : '';
+    const body = `${greyNote}<p class="hint">Adds a skeleton so it can move. About a minute. Works best on a character standing in an A-pose (a T-pose works too) with empty hands.</p>
       ${both ? '<label class="field">Rig which model<select data-k="rigsource"><option value="finished">The finished model</option><option value="model">The raw model (skips Finish)</option></select></label>' : ''}
       <label class="field">Bone names<select data-k="bonenames"><option value="numbered">Numbered (bone_0, bone_1, …)</option><option value="unity">Unity Humanoid</option></select></label>
       <p class="hint">Going into Unity? Pick Unity Humanoid: Unity then sets the character up by itself, ready for its animations.</p>
@@ -279,7 +313,13 @@ export function heroCard(asset) {
 
 function finishDetail(asset) {
   const heroOff = heroBlocked(asset);
-  return `<label class="field">Detail<select data-k="faces">
+  return `<div class="detail-cards" role="group" aria-label="Detail presets">
+      <button type="button" class="detail-card" data-detail-card="10000" aria-pressed="false"><b>Light</b><span>10,000</span><small>Phones &amp; crowds</small></button>
+      <button type="button" class="detail-card" data-detail-card="20000" aria-pressed="true"><b>Game-ready</b><span>20,000</span><small>Most games</small></button>
+      <button type="button" class="detail-card" data-detail-card="40000" aria-pressed="false"><b>More detail</b><span>40,000</span><small>PC &amp; close-ups</small></button>
+      <button type="button" class="detail-card" data-detail-card="full" aria-pressed="false"><b>Full detail</b><span>Raw + match</span><small>Renders &amp; stills</small></button>
+    </div>
+    <label class="field">All presets (incl. High 50k, Hero, Custom)<select data-k="faces">
       <option value="10000">10,000 triangles · light</option>
       <option value="20000" selected>20,000 triangles · game-ready</option>
       <option value="40000">40,000 triangles · more detail</option>
@@ -305,7 +345,10 @@ function movePicker(asset, ctx, cta) {
   const have = new Set(asset.clips.map((c) => c.name));
   const stays = !!presets[0].in_place;
   const pace = (p) => Number(p.speed) || 1;   // strikes ship faster: Hook and Jab 1.3x, One-two 1.5x
-  return `<div class="moves" role="group" aria-label="Moves">${presets.map((p, i) => `<button class="chip" data-preset="${esc(p.id)}" data-in-place="${p.in_place ? 1 : 0}" data-speed="${pace(p)}" aria-pressed="${i === 0}" ${have.has(p.id) ? 'data-tip="Already made: making it again replaces it"' : ''}>${esc(p.label)}${have.has(p.id) ? ' ✓' : ''}</button>`).join('')}</div>
+  const madeList = asset.clips.length
+    ? `<div class="made-moves"><span class="meta">Added (${asset.clips.length}):</span> ${asset.clips.map((c) => `<span class="made-pill">${esc(c.name.replace(/_/g, ' '))}</span>`).join('')}</div>`
+    : '';
+  return `${madeList}<label class="field">Choose a move to add<select data-k="move">${presets.map((p) => `<option value="${esc(p.id)}" data-preset="${esc(p.id)}" data-in-place="${p.in_place ? 1 : 0}" data-speed="${pace(p)}">${esc(p.label)}${have.has(p.id) ? ' ✓ (replaces existing)' : ''}</option>`).join('')}</select></label>
     <details class="adv"><summary>Advanced</summary>
       <label class="field">Speed <output data-o="speed">${pace(presets[0]).toFixed(2)}×</output><input type="range" data-k="speed" min="0.5" max="2" step="0.05" value="${pace(presets[0])}"></label>
       <label class="field" data-tip="Bulky characters (armour, big shoulders) can hide their hands in their hips. This moves hanging arms outward a little; raised arms are left alone.">Arms away from body <output data-o="spread">0°</output><input type="range" data-k="spread" min="0" max="25" step="1" value="0"></label>
@@ -318,34 +361,60 @@ function movePicker(asset, ctx, cta) {
 export function wireStep(card, stepId, asset, ctx) {
   const k = (key) => card.querySelector(`[data-k="${key}"]`);
   const placed = k('inplace');
-  card.querySelectorAll('[data-preset]').forEach((chip) => chip.onclick = () => {
-    card.querySelectorAll('[data-preset]').forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
-    if (placed) placed.checked = chip.dataset.inPlace === '1';   // each move brings its own default
-    const s = k('speed');                                         // ...and its own speed
-    if (s && chip.dataset.speed) {
-      s.value = chip.dataset.speed;
-      card.querySelector('[data-o="speed"]').textContent = `${Number(s.value).toFixed(2)}×`;
-    }
-  });
+  const moveSelect = k('move');
+  if (moveSelect) {
+    moveSelect.onchange = () => {
+      const opt = moveSelect.selectedOptions?.[0];
+      if (placed && opt) placed.checked = opt.dataset.inPlace === '1';
+      const s = k('speed');
+      if (s && opt?.dataset.speed) {
+        s.value = opt.dataset.speed;
+        card.querySelector('[data-o="speed"]').textContent = `${Number(s.value).toFixed(2)}×`;
+      }
+    };
+  }
   const speed = k('speed'), spread = k('spread'), engine = k('engine');
   if (speed) speed.oninput = () => { card.querySelector('[data-o="speed"]').textContent = `${Number(speed.value).toFixed(2)}×`; };
   if (spread) spread.oninput = () => { card.querySelector('[data-o="spread"]').textContent = `${spread.value}°`; };
   const faces = k('faces');
-  if (faces) faces.onchange = () => {
+  const syncDetailCards = () => {
+    if (!faces) return;
+    card.querySelectorAll('[data-detail-card]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.detailCard === faces.value));
+    });
     card.querySelector('[data-custom]').hidden = faces.value !== 'custom';
     card.querySelector('[data-full]').hidden = faces.value !== 'full';
     card.querySelector('[data-hero-hint]').hidden = faces.value !== 'hero';
   };
-  if (engine) engine.onchange = () => { card.querySelector('[data-k="licence"]').textContent = ctx.engines.find((e) => e.id === engine.value)?.license || ''; };
+  if (faces) {
+    faces.onchange = syncDetailCards;
+    card.querySelectorAll('[data-detail-card]').forEach((btn) => {
+      btn.onclick = () => { faces.value = btn.dataset.detailCard; syncDetailCards(); };
+    });
+  }
+  if (engine) engine.onchange = () => {
+    const chosen = ctx.engines.find((e) => e.id === engine.value);
+    card.querySelector('[data-k="licence"]').textContent = chosen?.license || '';
+    const modeNote = card.querySelector('[data-engine-mode]');
+    if (modeNote) modeNote.textContent = engineModeNote(chosen);
+    const split = engineSupportsSplit(chosen);
+    const shapeBtn = card.querySelector('[data-shape-only]');
+    const fullBtn = card.querySelector('[data-full-model]');
+    if (shapeBtn) shapeBtn.hidden = !split;
+    if (fullBtn) fullBtn.className = split ? 'ghost' : 'primary';
+  };
 
   card.querySelectorAll('[data-run]').forEach((button) => button.onclick = async () => {
     // read every setting now: the progress card replaces these controls as soon as it starts
+    const shapeOnly = button.dataset.shapeOnly !== undefined;
+    const isPaint = button.dataset.run === 'paint';
     const settings = {
       backend: engine?.value || ctx.engines[0]?.id,
+      shapeOnly,
       upright: k('upright')?.checked,
       detail: finishDetailSettings(faces?.value, k('customFaces')?.value), photo: !!k('photo')?.checked, edgeFade: k('edgefade')?.checked !== false, nudge: k('nudge')?.checked !== false, texture: Number(k('texture')?.value), surface: k('surface')?.value || 'keep', cleanup: k('cleanup')?.value || 'auto',
       height: k('height')?.value ? Number(k('height').value) : null,
-      preset: card.querySelector('[data-preset][aria-pressed="true"]')?.dataset.preset,
+      preset: moveSelect?.value || card.querySelector('[data-preset][aria-pressed="true"]')?.dataset.preset,
       speed: Number(speed?.value || 1), spread: Number(spread?.value || 0), inPlace: !!placed?.checked,
       rigSource: k('rigsource')?.value || 'finished',
       boneNames: k('bonenames')?.value || 'numbered',
@@ -354,6 +423,15 @@ export function wireStep(card, stepId, asset, ctx) {
     };
     if (button.dataset.hero !== undefined) settings.detail = finishDetailSettings('hero');
     card.dataset.lastPreset = settings.preset || '';
+    if (isPaint && asset.shape_cache) {
+      const paintBackend = asset.shape_cache.endsWith('.pt') ? 'trellis' : 'pixal3d';
+      await runInCard(card, () => startModel(asset, ctx, paintBackend, { paintFrom: asset.shape_cache }), ctx, 'model');
+      return;
+    }
+    if (shapeOnly) {
+      await runInCard(card, () => startModel(asset, ctx, settings.backend, { shapeOnly: true }), ctx, 'model');
+      return;
+    }
     // the Picture step also carries "Draw the back again": its button names the step it runs
     const plan = chainPlan(button.dataset.run === 'back' ? 'back' : stepId, asset, settings);
     if (plan && ctx.startChain) { ctx.startChain(plan); return; }
@@ -409,10 +487,21 @@ export function chainPlan(stepId, asset, settings) {
   return null;
 }
 
-async function startModel(asset, ctx, backend) {
+export async function buildModelForm(asset, ctx, backend, { shapeOnly = false, paintFrom = null } = {}) {
   const form = new FormData();
   form.append('image', await fileFrom(ctx.url(asset.picture), fileName(asset.picture)));
-  form.append('settings', JSON.stringify({ backend, seed: freshSeed() }));  // each try differs
+  if (asset.back && backend === 'pixal3d') {
+    form.append('back', await fileFrom(ctx.url(asset.back), fileName(asset.back)));
+  }
+  const settings = { backend, seed: freshSeed() };
+  if (shapeOnly) settings.shape_only = true;
+  if (paintFrom) settings.paint_from = paintFrom;
+  form.append('settings', JSON.stringify(settings));
+  return form;
+}
+
+async function startModel(asset, ctx, backend, opts = {}) {
+  const form = await buildModelForm(asset, ctx, backend, opts);
   return { kind: 'generate', start: await postStart('/api/generate', form) };
 }
 

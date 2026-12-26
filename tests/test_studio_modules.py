@@ -2107,3 +2107,320 @@ def test_a_plan_s_rig_settings_travel_to_the_server():
 def test_the_rig_card_has_a_bone_names_choice():
     source = (REPO / "viewer" / "studio" / "steps.js").read_text(encoding="utf-8")
     assert 'data-k="bonenames"' in source and '<option value="unity">Unity Humanoid</option>' in source
+
+
+@needs_node
+def test_studio_views_parse_and_format_hash_routes():
+    out = _run("views.js", """
+      console.log(JSON.stringify({
+        lib: m.parseRoute('#library'),
+        create: m.parseRoute('#create'),
+        asset: m.parseRoute('#asset=abc123def456'),
+        empty: m.parseRoute(''),
+        hashes: [m.routeHash('library'), m.routeHash('create'), m.routeHash('workspace', 'abc123')],
+      }));""")
+    assert out["lib"] == {"view": "library", "assetId": None}
+    assert out["create"] == {"view": "create", "assetId": None}
+    assert out["asset"] == {"view": "workspace", "assetId": "abc123def456"}
+    assert out["empty"] == {"view": None, "assetId": None}
+    assert out["hashes"] == ["#library", "#create", "#asset=abc123"]
+
+
+@needs_node
+def test_library_card_meta_summarises_progress_and_tone():
+    out = _run("views.js", f"""
+      const a = [...{json.dumps([KNIGHT, FOX, SHEET])}, {{ ...{json.dumps(FOX)}, model: 'm.glb', stage: 'model' }}];
+      console.log(JSON.stringify(a.map(m.libraryCardMeta)));""")
+    assert out[0]["tone"] == "done" and out[0]["stepSummary"] == "6 of 6 steps"
+    assert out[1]["tone"] == "picture" and out[1]["stepSummary"] == "1 of 6 steps"
+    assert out[2]["tone"] == "done" and out[2]["stepSummary"] == "1 prop"
+    assert out[3]["tone"] == "in-progress" and out[3]["stepSummary"] == "3 of 6 steps"
+    css = (REPO / "viewer" / "studio" / "studio.css").read_text(encoding="utf-8")
+    assert ".status-dot.in-progress" in css and ".status-dot.progress" not in css
+
+
+def test_library_preview_dialog_elements_exist():
+    html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
+    for elem_id in ("libraryPreview", "previewTitle", "previewStage", "previewCloseBtn", "previewOpenBtn"):
+        assert f'id="{elem_id}"' in html, elem_id
+
+
+@needs_node
+def test_journey_steps_and_default_focus_match_asset_progress():
+    pixal_knight = {**KNIGHT, "model": "a/k__pixal3d__.glb", "skins": [{"id": "s1"}]}
+    out = _run("views.js", f"""
+      const [knight, fox, sheet, pixal] = {json.dumps([KNIGHT, FOX, SHEET, pixal_knight])};
+      const kSkins = m.journeySteps(knight).find(s => s.id === 'skins');
+      const pSkins = m.journeySteps(pixal).find(s => s.id === 'skins');
+      const fSkins = m.journeySteps(fox).find(s => s.id === 'skins');
+      console.log(JSON.stringify({{
+        knightSteps: m.journeySteps(knight).map(s => [s.id, s.state]),
+        knightSkins: [kSkins.available, Boolean(kSkins.blockedReason)],
+        pixalSkins: [pSkins.available, pSkins.state, pSkins.blockedReason],
+        foxSkins: [fSkins.available, fSkins.blockedReason],
+        sheetSteps: m.journeySteps(sheet).map(s => [s.id, s.label]),
+        defaults: [m.defaultActiveStep(knight), m.defaultActiveStep(fox), m.defaultActiveStep(sheet)],
+        hints: [m.journeyNextHint(knight), m.journeyNextHint(fox)],
+      }}));""")
+    assert out["knightSteps"] == [["picture", "done"], ["model", "done"], ["paint", "done"], ["finished", "done"], ["rigged", "done"], ["animated", "done"], ["skins", "later"]]
+    assert out["knightSkins"] == [False, True]
+    assert out["pixalSkins"] == [True, "done", None]
+    assert out["foxSkins"] == [False, "Finish this model first to make skins."]
+    assert out["sheetSteps"] == [["picture", "Picture"], ["model", "3D model"], ["finished", "Split props"]]
+    assert out["defaults"] == ["animated", "picture", "finished"]
+    assert out["hints"] == ["Ready to export", "Next: 3D model"]
+
+
+@needs_node
+def test_split_shape_and_paint_step_states_and_engine_notes():
+    out = _run("steps.js", f"""
+      const fox = {json.dumps(FOX)};
+      const grey = {{ ...fox, model: 'run/fox__pixal3d__.glb', shape_only: true, shape_cache: 'run/fox__pixal3d__.shape.bin' }};
+      const pixal = {{ id: 'pixal3d', label: 'Pixal3D', license: 'MIT', supportsSplit: true }};
+      const sf3d = {{ id: 'sf3d', label: 'SF3D', license: 'MIT', supportsSplit: false }};
+      console.log(JSON.stringify({{
+        pixalNote: m.engineModeNote(pixal),
+        sf3dNote: m.engineModeNote(sf3d),
+        modelHtml: m.stepBody('model', fox, {{ engines: [pixal, sf3d], presets: [] }}),
+        paintHtml: m.stepBody('paint', grey, {{ engines: [pixal], presets: [] }}),
+      }}));""")
+    assert "grey shape" in out["pixalNote"]
+    assert "one step" in out["sf3dNote"]
+    assert "data-shape-only" in out["modelHtml"]
+    assert 'data-run="paint"' in out["paintHtml"] and "Paint this shape" in out["paintHtml"]
+
+
+@needs_node
+def test_finish_step_includes_scannable_detail_cards_and_animate_uses_dropdown():
+    out = _run("steps.js", f"""
+      const knight = {json.dumps(KNIGHT)};
+      const fin = m.stepBody('finished', knight, {{ engines: [], presets: [], blenderReady: true }});
+      const anim = m.stepBody('animated', knight, {{ engines: [], presets: [{{ id: 'walk', label: 'Walk', in_place: true, speed: 1 }}], blenderReady: true }});
+      console.log(JSON.stringify({{
+        hasCards: fin.includes('data-detail-card="10000"') && fin.includes('data-detail-card="20000"') && fin.includes('data-detail-card="40000"') && fin.includes('data-detail-card="full"'),
+        hasDropdown: anim.includes('<select data-k="move">'),
+        hasMadeMoves: anim.includes('made-moves') && anim.includes('dance'),
+      }}));""")
+    assert out == {"hasCards": True, "hasDropdown": True, "hasMadeMoves": True}
+
+
+def test_ultra_detail_panel_lives_in_step_slot_not_export_card():
+    html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
+    slot = html.split('id="stepUltraSlot"')[1].split('id="stepNextRow"')[0]
+    file_card = html.split('id="fileCard"')[1].split('</section>')[0]
+    assert 'id="ultraDetailPanel"' in slot
+    assert 'id="ultraSculptRow"' in slot and 'id="ultraBakeRow"' in slot
+    assert 'id="ultraDetailPanel"' not in file_card
+    assert "min Mac" not in html
+
+
+def test_collapsible_stage_stats_hud_elements_exist():
+    html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
+    for elem_id in ("stageStats", "stageStatsList", "stageStatsHide", "stageStatsShow"):
+        assert f'id="{elem_id}"' in html, elem_id
+
+
+@needs_node
+def test_compare_helpers_clamp_opacity_and_collect_source_pictures_and_targets():
+    out = _run("compare.js", f"""
+      const k = {json.dumps(KNIGHT)};
+      const v2 = {{ ...k, id: 'v2', version: 2, stage: 'finished', rigged: null, finished: 'finish/k/k_10k.glb' }};
+      console.log(JSON.stringify({{
+        op: [m.overlayOpacity(-10), m.overlayOpacity(45), m.overlayOpacity(150)],
+        wipe: [m.wipePercent(0), m.wipePercent(50), m.wipePercent(100)],
+        pics: m.sourcePictures({{ ...k, back: 'images/k/k_back.png' }}),
+        targets: m.compareTargets(k, [k, v2]).map(t => t.label),
+      }}));""")
+    assert out["op"] == [0, 0.45, 1]
+    assert out["wipe"] == [5, 50, 95]
+    assert out["pics"] == {"front": "images/k/k.png", "back": "images/k/k_back.png"}
+    assert "3D model" in out["targets"] and "Finished" in out["targets"] and any("v2" in t for t in out["targets"])
+
+
+def test_split_screen_compare_elements_exist_in_studio_html():
+    html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
+    for elem_id in ("compareStage", "wipeLayer", "wipeLine", "compareBar", "compareLeft", "compareRight", "compareClose"):
+        assert f'id="{elem_id}"' in html, elem_id
+
+
+def test_unified_export_dialog_elements_exist_in_studio_html():
+    html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
+    for elem_id in ("exportDialog", "exportModelSelect", "exportFilename", "exportMoveTip", "exportPrintTip", "download", "robloxBtn", "printGoBtn", "revealBtn", "copyPathBtn"):
+        assert f'id="{elem_id}"' in html, elem_id
+
+
+def test_create_sheet_uses_full_width_without_stale_rails():
+    css = (REPO / "viewer" / "studio" / "studio.css").read_text(encoding="utf-8")
+    assert "body.is-create .studio { grid-template-columns: minmax(0, 1fr); }" in css
+    assert "body.is-create .journey, body.is-create .side { display: none; }" in css
+
+
+def test_open_file_and_library_return_clear_compare_and_overlay_state():
+    app = (REPO / "viewer" / "studio" / "app.js").read_text(encoding="utf-8")
+    lib_fn = app.split("function showLibraryView()")[1].split("}")[0]
+    open_fn = app.split("function openFile(file)")[1].split("if (!isModelFile")[0]
+    assert "stopCompare()" in lib_fn and "clearPictureOverlay()" in lib_fn
+    assert "stopCompare()" in open_fn and "clearPictureOverlay()" in open_fn
+    assert "$('journeySteps').innerHTML = ''" in open_fn and "$('stageBanner').hidden = true" in open_fn
+
+
+@needs_node
+def test_family_version_pills_sorts_siblings_and_marks_main_and_current():
+    out = _run("views.js", """
+      const v2 = { id: 'b', family: 'fam', version: 2, main: true, stage: 'finished', clips: [], props: [] };
+      const v1 = { id: 'a', family: 'fam', version: 1, main: false, stage: 'model', clips: [], props: [] };
+      const lone = { id: 'c', family: 'other', version: 1, main: false, stage: 'model', clips: [], props: [] };
+      console.log(JSON.stringify({
+        pair: m.familyVersionPills(v2, [v2, v1, lone]),
+        lone: m.familyVersionPills(lone, [v2, v1, lone]),
+      }));""")
+    assert [p["label"] for p in out["pair"]] == ["v1", "v2 ★"]
+    assert [p["current"] for p in out["pair"]] == [False, True]
+    assert out["lone"] == []
+
+
+@needs_node
+def test_create_library_picture_choices_deduplicates_and_skips_hidden():
+    out = _run("create.js", """
+      const items = [
+        { id: '1', name: 'Knight', picture: 'images/k/k.png', hidden: false },
+        { id: '2', name: 'Knight v2', picture: 'images/k/k.png', hidden: false },
+        { id: '3', name: 'Hidden', picture: 'images/h/h.png', hidden: true },
+        { id: '4', name: 'No pic', picture: null, hidden: false },
+        { id: '5', name: 'Fox', picture: 'images/f/f.png', hidden: false },
+      ];
+      console.log(JSON.stringify(m.libraryPictureChoices(items).map(x => x.id)));""")
+    assert out == ["1", "5"]
+
+
+def test_exiting_compare_restores_active_model():
+    app = (REPO / "viewer" / "studio" / "app.js").read_text(encoding="utf-8")
+    assert "function stopCompare({ restore = false } = {})" in app
+    assert "$('compareClose').addEventListener('click', () => stopCompare({ restore: true }))" in app
+
+
+@needs_node
+def test_model_step_surfaces_engine_picker_and_setup_link():
+    out = _run("steps.js", f"""
+      const fox = {json.dumps(FOX)};
+      const html = m.stepBody('model', fox, {{ engines: [{{ id: 'pixal3d', label: 'Pixal3D', license: 'MIT' }}], presets: [] }});
+      console.log(JSON.stringify({{
+        directSelect: html.includes('<select data-k="engine">') && !html.includes('<details class="adv"><summary>Advanced</summary>'),
+        setupLink: html.includes('./setup.html'),
+      }}));""")
+    assert out == {"directSelect": True, "setupLink": True}
+
+
+@needs_node
+def test_build_model_form_sends_back_image_only_for_pixal3d():
+    out = _run("steps.js", """
+      globalThis.fetch = async (u) => ({ ok: true, blob: async () => new Blob([u], { type: 'image/png' }) });
+      const asset = { picture: 'images/fox/front.png', back: 'images/fox/back.png' };
+      const ctx = { url: (p) => '/files/' + p };
+      const pixShape = await m.buildModelForm(asset, ctx, 'pixal3d', { shapeOnly: true });
+      const pixPaint = await m.buildModelForm(asset, ctx, 'pixal3d', { paintFrom: 'output/fox/fox.shape.bin' });
+      const trellisShape = await m.buildModelForm(asset, ctx, 'trellis', { shapeOnly: true });
+      console.log(JSON.stringify({
+        pixShapeBack: pixShape.has('back'),
+        pixPaintBack: pixPaint.has('back'),
+        trellisBack: trellisShape.has('back'),
+        pixPaintSettings: JSON.parse(pixPaint.get('settings')),
+      }));""")
+    assert out["pixShapeBack"] is True
+    assert out["pixPaintBack"] is True
+    assert out["trellisBack"] is False
+    assert out["pixPaintSettings"]["paint_from"] == "output/fox/fox.shape.bin"
+
+
+def test_clay_view_resets_when_leaving_3d_shape_or_reopening():
+    app = (REPO / "viewer" / "studio" / "app.js").read_text(encoding="utf-8")
+    show_fn = app.split("function show(asset")[1].split("function closeLibraryPreview")[0]
+    show_step_fn = app.split("function showStep(asset, stepId)")[1].split("function updateExportHints")[0]
+    open_fn = app.split("function openFile(file)")[1].split("if (!isModelFile")[0]
+    anim_branch = app.split("if (stepId === 'animated'")[1].split("const file = stepFile")[0]
+    assert "viewer.setTool('clay', activeStep === 'model')" in show_fn
+    assert "viewer.setTool('clay', false)" in show_step_fn
+    assert "viewer.setTool('clay', false)" in open_fn
+    assert "viewer.setTool('clay', false)" in anim_branch
+
+
+def test_stage_banner_flows_inside_hud_without_overlapping_title():
+    html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
+    css = (REPO / "viewer" / "studio" / "studio.css").read_text(encoding="utf-8")
+    hud_block = html.split('<div class="hud tl">')[1].split('<div class="model-switch"')[0]
+    assert 'id="stageBanner"' in hud_block
+    banner_rule = css.split(".stage-banner {")[1].split("}")[0]
+    assert "position: absolute" not in banner_rule
+
+
+@needs_node
+def test_clicking_previously_opened_asset_from_library_reopens_workspace():
+    out = _run("views.js", """
+      const a = { id: 'a' }, b = { id: 'b' };
+      console.log(JSON.stringify({
+        reopenFromLibrary: m.shouldOpenFromLibrary(a, { current: a, viewingMaking: false, activeView: 'library' }),
+        sameInWorkspace: m.shouldOpenFromLibrary(a, { current: a, viewingMaking: false, activeView: 'workspace' }),
+        otherInWorkspace: m.shouldOpenFromLibrary(b, { current: a, viewingMaking: false, activeView: 'workspace' }),
+        fromMaking: m.shouldOpenFromLibrary(a, { current: a, viewingMaking: true, activeView: 'workspace' }),
+      }));""")
+    assert out == {
+        "reopenFromLibrary": True,
+        "sameInWorkspace": False,
+        "otherInWorkspace": True,
+        "fromMaking": True,
+    }
+    app = (REPO / "viewer" / "studio" / "app.js").read_text(encoding="utf-8")
+    assert "let activeView =" in app
+    assert "viewMode" not in app
+    assert "if (shouldOpenFromLibrary(asset, { current, viewingMaking, activeView })) show(asset);" in app
+
+
+@needs_node
+def test_grey_shape_gates_finish_until_painted():
+    views_url = (REPO / "viewer" / "studio" / "views.js").as_uri()
+    out = _run("steps.js", f"""
+      const views = await import({json.dumps(views_url)});
+      const grey = {{ id: 'g', kind: 'character', picture: 'p.png', model: 'g__pixal3d__.glb', shape_only: true, shape_cache: 'g.shape.bin', finished: null, rigged: null, clips: [], props: [] }};
+      const body = m.stepBody('finished', grey, {{ engines: [], presets: [] }});
+      const steps = views.journeySteps(grey);
+      const fin = steps.find((s) => s.id === 'finished');
+      const paint = steps.find((s) => s.id === 'paint');
+      console.log(JSON.stringify({{
+        hasRunBtn: body.includes('data-run="finished"'),
+        mentionsPaint: body.includes('Paint'),
+        finState: fin.state,
+        paintState: paint.state,
+        nextHint: views.journeyNextHint(grey),
+      }}));""")
+    assert out == {
+        "hasRunBtn": False,
+        "mentionsPaint": True,
+        "finState": "later",
+        "paintState": "now",
+        "nextHint": "Next: Paint",
+    }
+
+
+@needs_node
+def test_rigged_grey_shape_keeps_paint_not_done_and_warns_about_re_rigging():
+    views_url = (REPO / "viewer" / "studio" / "views.js").as_uri()
+    out = _run("steps.js", f"""
+      const views = await import({json.dumps(views_url)});
+      const riggedGrey = {{ id: 'g', kind: 'character', picture: 'p.png', model: 'g__pixal3d__.glb', shape_only: true, shape_cache: 'g.shape.bin', finished: null, rigged: 'animate/g_rigged.glb', clips: [], props: [] }};
+      const steps = views.journeySteps(riggedGrey);
+      const paint = steps.find((s) => s.id === 'paint');
+      const rig = steps.find((s) => s.id === 'rigged');
+      const rigBody = m.stepBody('rigged', riggedGrey, {{ engines: [], presets: [] }});
+      const paintBody = m.stepBody('paint', riggedGrey, {{ engines: [], presets: [] }});
+      console.log(JSON.stringify({{
+        paintState: paint.state,
+        rigState: rig.state,
+        rigWarns: rigBody.includes('painting it later makes a new version that will need rigging again'),
+        paintWarns: paintBody.includes('will need rigging again'),
+      }}));""")
+    assert out == {
+        "paintState": "now",
+        "rigState": "done",
+        "rigWarns": True,
+        "paintWarns": True,
+    }

@@ -107,3 +107,23 @@ def test_a_finished_run_exits_without_interpreter_teardown(monkeypatch):
     monkeypatch.setattr(cw.os, "_exit", exits.append)
     cw.run()
     assert ran == [True] and exits == [0]
+
+
+def test_vectorized_point_segment_distances_match_scalar_helpers():
+    import numpy as np
+
+    segments = {
+        "hand": (np.array([0.30, 0.0, 0.0]), np.array([0.30, -0.10, 0.0])),
+        "leg": (np.array([0.20, 0.0, 0.0]), np.array([0.20, -0.40, 0.0])),
+        "toe": (np.array([0.20, -0.90, 0.0]), np.array([0.20, -0.95, 0.0])),
+        "dot": (np.array([0.0, 0.0, 0.0]), np.array([0.0, 0.0, 0.0])),
+    }
+    bone_names = list(segments)
+    heads = np.array([segments[b][0] for b in bone_names])
+    tails = np.array([segments[b][1] for b in bone_names])
+    pts = np.array([[0.26, -0.05, 0.0], [0.30, -0.12, 0.0], [0.01, 0.0, 0.0]])
+    dists = cw.point_segment_distances(pts, heads, tails)
+    for i, pt in enumerate(pts):
+        assert bone_names[int(np.argmin(dists[i]))] == cw.nearest_bone(pt, segments)
+        close = {bone_names[j] for j in np.flatnonzero(dists[i] <= dists[i].min() + 0.05)}
+        assert close == cw.close_bones(pt, segments, slack=0.05)

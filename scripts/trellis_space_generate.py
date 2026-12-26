@@ -572,6 +572,170 @@ def sample_latents_without_decode(pipeline, image, **run_kwargs):
     return latents
 
 
+def sample_shape_only_without_decode(pipeline, image, **run_kwargs):
+    """Run TRELLIS stages 1-2 (sparse structure + shape SLat) and skip texture flow + decode.
+
+    Temporarily stubs both `sample_tex_slat` and `decode_latent` so texture weights never
+    run and upstream keeps full ownership of shape sampling and RNG behaviour.
+    """
+    original_tex = pipeline.sample_tex_slat
+    original_decode = pipeline.decode_latent
+    skipped_decode = object()
+
+    def skip_tex(*_args, **_kwargs):
+        return None
+
+    def postpone_decode(_shape_slat, _tex_slat, _resolution):
+        return skipped_decode
+
+    pipeline.sample_tex_slat = skip_tex
+    pipeline.decode_latent = postpone_decode
+    try:
+        output, latents = pipeline.run(image, return_latent=True, **run_kwargs)
+    finally:
+        pipeline.sample_tex_slat = original_tex
+        pipeline.decode_latent = original_decode
+    if output is not skipped_decode:
+        raise RuntimeError("TRELLIS shape-only sampling did not reach the postponed decode boundary")
+    shape_slat, _tex_slat, res = latents
+    return shape_slat, res
+
+
+def sample_tex_from_shape(pipeline, image, shape_slat, res, *, seed: int,
+                          tex_slat_sampler_params: dict[str, Any],
+                          pipeline_type: str = "1024_cascade"):
+    """Run only TRELLIS stage 3 (texture SLat flow) conditioned on `image` for a saved `shape_slat`."""
+    import torch
+
+    torch.manual_seed(seed)
+    cond_res = 512 if str(pipeline_type) == "512" else 1024
+    cond = pipeline.get_cond([image], cond_res)
+    return pipeline.sample_tex_slat(
+        cond,
+        pipeline.models["tex_slat_flow_model_1024" if int(res) >= 1024 else "tex_slat_flow_model_512"],
+        shape_slat,
+        tex_slat_sampler_params,
+    )
+
+
+GREY_FACES = 1_000_000
+GREY_HOLE_PERIMETER = 3e-2
+GREY_REBUILD_BAND = 1
+
+
+def rebuild_grey_mesh(vertices, faces, resolution: int, target: int = GREY_FACES, *,
+                      cumesh=None, pre_cap: int | None = None):
+    """Rebuild a decoded TRELLIS.2 shape mesh like upstream's demo (`remesh_narrow_band_dc`)
+    and simplify to `target` triangles.
+
+    Plain decimation on the raw decoded mesh cracks open seams along dual-contouring edges;
+    closing small holes and running narrow-band dual contouring first produces a sealed
+    surface that simplifies cleanly to ~1M triangles.
+    """
+    import torch
+
+    if pre_cap is not None:
+        verts_cpu = vertices.detach().cpu()
+        faces_cpu = faces.detach().cpu()
+        if int(faces_cpu.shape[0]) > pre_cap:
+            simp_verts, simp_faces = _precap_subprocess(verts_cpu, faces_cpu, pre_cap)
+            verts_cpu = simp_verts
+            faces_cpu, _ = filter_out_of_range_faces(simp_faces, verts_cpu.shape[0])
+        vertices, faces = verts_cpu, faces_cpu
+    if cumesh is None:
+        import cumesh
+    device = vertices.device
+    cm = cumesh.CuMesh()
+    cm.init(vertices, faces)
+    cm.fill_holes(max_hole_perimeter=GREY_HOLE_PERIMETER)
+    vertices, faces = cm.read()
+    surface = cumesh.cuBVH(vertices, faces)
+    cm.init(*cumesh.remeshing.remesh_narrow_band_dc(
+        vertices, faces,
+        center=torch.zeros(3, device=device),
+        scale=(resolution + 3 * GREY_REBUILD_BAND) / resolution,
+        resolution=resolution,
+        band=GREY_REBUILD_BAND,
+        project_back=0.0,
+        verbose=False,
+        bvh=surface,
+    ))
+    cm.simplify(target)
+    return cm.read()
+
+
+def orient_grey_faces(vertices, faces):
+    """Orient triangle winding consistently per connected component (outward signed volume)."""
+    import numpy as np
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import breadth_first_order, connected_components
+
+    faces = np.asarray(faces, dtype=np.int64).copy()
+    count = len(faces)
+    if count == 0:
+        return faces
+    edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    owner = np.tile(np.arange(count), 3)
+    low, high = edges.min(axis=1), edges.max(axis=1)
+    key = low * (int(edges.max()) + 1) + high
+    order = np.argsort(key, kind="stable")
+    key = key[order]
+    pair = np.flatnonzero(key[1:] == key[:-1])
+    alone = np.ones(len(pair), dtype=bool)
+    if len(pair) > 1:
+        repeat = pair[1:] == pair[:-1] + 1
+        alone[1:] &= ~repeat
+        alone[:-1] &= ~repeat
+    first, second = order[pair[alone]], order[pair[alone] + 1]
+    a, b = owner[first], owner[second]
+    disagree = (edges[first, 0] == edges[second, 0]).astype(np.int8) + 1
+    _, once = np.unique(np.minimum(a, b) * count + np.maximum(a, b), return_index=True)
+    a, b, disagree = a[once], b[once], disagree[once]
+    graph = coo_matrix(
+        (np.concatenate([disagree, disagree]), (np.concatenate([a, b]), np.concatenate([b, a]))),
+        shape=(count, count),
+    ).tocsr()
+    n_comp, comp = connected_components(graph, directed=False)
+    flip = np.zeros(count, dtype=bool)
+    for cid in range(n_comp):
+        seed = int(np.flatnonzero(comp == cid)[0])
+        nodes, pred = breadth_first_order(graph, seed, directed=False, return_predecessors=True)
+        for node in nodes[1:]:
+            parent = pred[node]
+            flip[node] = flip[parent] ^ (graph[parent, node] == 2)
+    faces[flip] = faces[flip][:, [0, 2, 1]]
+    verts = np.asarray(vertices, dtype=np.float64)
+    v0, v1, v2 = verts[faces[:, 0]], verts[faces[:, 1]], verts[faces[:, 2]]
+    signed_vol = np.einsum("ij,ij->i", v0, np.cross(v1, v2))
+    for cid in range(n_comp):
+        mask = comp == cid
+        if signed_vol[mask].sum() < 0:
+            faces[mask] = faces[mask][:, [0, 2, 1]]
+    return faces.astype(np.int32)
+
+
+def export_grey_shape_glb(mesh, output_path: Path, *, resolution: int = 1024,
+                          target_faces: int = GREY_FACES, pre_cap: int | None = None,
+                          cumesh=None) -> int:
+    """Rebuild a decoded untextured TRELLIS.2 mesh, cut to `target_faces`, and write Y-up GLB."""
+    import numpy as np
+    import trimesh
+
+    filter_degenerate_faces(mesh)
+    rebuilt_verts, rebuilt_faces = rebuild_grey_mesh(
+        mesh.vertices, mesh.faces, int(resolution), target=target_faces,
+        cumesh=cumesh, pre_cap=pre_cap,
+    )
+    verts = rebuilt_verts.detach().cpu().numpy().astype(np.float32)
+    faces = rebuilt_faces.detach().cpu().numpy().astype(np.int32)
+    # Match o_voxel.postprocess.to_glb's Z-up -> glTF Y-up conversion: (x, y, z) -> (x, z, -y)
+    verts_yup = np.stack([verts[:, 0], verts[:, 2], -verts[:, 1]], axis=-1)
+    faces = orient_grey_faces(verts_yup, faces)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    trimesh.Trimesh(vertices=verts_yup, faces=faces, process=False).export(str(output_path))
+    return int(len(faces))
+
+
 def _release_mps_memory() -> None:
     """gc + release MPS cached memory after the caller drops the pipeline reference.
 
@@ -861,23 +1025,8 @@ def generate_from_latents(
     return manifest
 
 
-def generate(
-    image_path: Path,
-    output_path: Path,
-    vendor_root: Path,
-    *,
-    seed: int,
-    sparse_attn_backend: str,
-    allow_uncut: bool = False,
-    matted_with: str | None = None,
-    save_latents: bool,
-    save_decode: bool,
-    pre_cap: int,
-    resolution: str = DEMO_PARAMS["resolution"],
-    decimation_target: int = DEMO_PARAMS["decimation_target"],
-    texture_size: int = DEMO_PARAMS["texture_size"],
-) -> dict[str, Any]:
-    """Run the full clean-port pipeline on MPS and export a GLB. Returns the manifest dict."""
+def _require_cutout_rgba(image_path: Path, *, allow_uncut: bool = False):
+    """Open `image_path` and verify it has a transparent cut-out foreground."""
     from PIL import Image
 
     raw_image = Image.open(image_path)
@@ -897,6 +1046,27 @@ def generate(
         border = border_opaque_fraction(np.array(raw_image)[..., 3])
         if border > BORDER_OPAQUE_LIMIT:
             raise SystemExit(uncut_foreground_message(image_path, border))
+    return raw_image
+
+
+def generate(
+    image_path: Path,
+    output_path: Path,
+    vendor_root: Path,
+    *,
+    seed: int,
+    sparse_attn_backend: str,
+    allow_uncut: bool = False,
+    matted_with: str | None = None,
+    save_latents: bool,
+    save_decode: bool,
+    pre_cap: int,
+    resolution: str = DEMO_PARAMS["resolution"],
+    decimation_target: int = DEMO_PARAMS["decimation_target"],
+    texture_size: int = DEMO_PARAMS["texture_size"],
+) -> dict[str, Any]:
+    """Run the full clean-port pipeline on MPS and export a GLB. Returns the manifest dict."""
+    raw_image = _require_cutout_rgba(image_path, allow_uncut=allow_uncut)
     load_rembg = False
 
     pipeline_type = pipeline_type_for_resolution(resolution)
@@ -1120,9 +1290,145 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--from-latents", type=Path, default=None,
                         help="resume from a cached *_latents.pt: skip the ~78-min sampling, only "
                              "decode + bake. Give the output GLB path as the positional argument.")
+    parser.add_argument("--shape-only", action="store_true",
+                        help="run stages 1-2 only (grey geometry GLB + <out>_shape.pt cache, no texture flow)")
+    parser.add_argument("--paint-from", type=Path, default=None,
+                        help="paint a saved *_shape.pt bundle using the given input image")
     parser.add_argument("--check", action="store_true",
                         help="verify the environment and exit (no model load, no sampling)")
     return parser.parse_args(argv)
+
+
+def generate_shape_only(
+    image_path: Path,
+    output_path: Path,
+    vendor_root: Path,
+    *,
+    seed: int,
+    sparse_attn_backend: str,
+    matted_with: str | None = None,
+    allow_uncut: bool = False,
+    resolution: str = DEMO_PARAMS["resolution"],
+) -> dict[str, Any]:
+    """Run TRELLIS stages 1-2 only: grey GLB + `<out>_shape.pt` cache for later Paint."""
+    import torch
+
+    raw_image = _require_cutout_rgba(image_path, allow_uncut=allow_uncut)
+    started = time.time()
+    pipeline = load_pipeline(vendor_root, sparse_attn_backend, load_rembg=False)
+    load_seconds = time.time() - started
+    pipeline_type = pipeline_type_for_resolution(resolution)
+    image = pipeline.preprocess_image(raw_image.convert("RGBA"))
+    run_started = time.time()
+    shape_slat, res = sample_shape_only_without_decode(
+        pipeline, image,
+        seed=seed,
+        preprocess_image=False,
+        sparse_structure_sampler_params=sampler_params("sparse_structure"),
+        shape_slat_sampler_params=sampler_params("shape_slat"),
+        pipeline_type=pipeline_type,
+    )
+    run_seconds = time.time() - run_started
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    shape_path = output_path.with_name(output_path.stem + "_shape.pt")
+    torch.save({
+        "shape_slat_feats": shape_slat.feats.cpu(),
+        "coords": shape_slat.coords.cpu(),
+        "res": int(res),
+        "pipeline_type": pipeline_type,
+        "seed": seed,
+        "images": [str(image_path)],
+    }, shape_path)
+    decode_started = time.time()
+    with torch.no_grad():
+        mesh = pipeline.decode_shape_slat(shape_slat, res)[0]
+    del pipeline
+    _release_mps_memory()
+    grey_faces = export_grey_shape_glb(
+        mesh, output_path, resolution=int(res), target_faces=GREY_FACES,
+        pre_cap=PRE_CAP_FACES_DEFAULT,
+    )
+    decode_seconds = time.time() - decode_started
+    print(f"Grey shape GLB: {grey_faces:,} triangles -> {output_path}", flush=True)
+    timings = {
+        "pipeline_load": round(load_seconds, 2),
+        "run_stages_1_2": round(run_seconds, 2),
+        "shape_decode_glb": round(decode_seconds, 2),
+        "total": round(time.time() - started, 2),
+    }
+    manifest = build_manifest(
+        image=str(image_path), output=str(output_path),
+        params={**DEMO_PARAMS, "resolution": resolution, "shape_only": True},
+        pipeline_type=pipeline_type, seed=seed, timings=timings,
+        artifacts={
+            "glb": {"path": str(output_path), "bytes": output_path.stat().st_size},
+            "shape_latents": {"path": str(shape_path), "bytes": shape_path.stat().st_size},
+        },
+        load_rembg=False, sparse_attn_backend=sparse_attn_backend, matte_model=matted_with,
+    )
+    _write_records(manifest, image=image_path, output_path=output_path, vendor_root=vendor_root)
+    return manifest
+
+
+def generate_paint_from_shape(
+    image_path: Path,
+    shape_path: Path,
+    output_path: Path,
+    vendor_root: Path,
+    *,
+    seed: int,
+    sparse_attn_backend: str,
+    save_decode: bool,
+    pre_cap: int,
+    matted_with: str | None = None,
+    allow_uncut: bool = False,
+    decimation_target: int = DEMO_PARAMS["decimation_target"],
+    texture_size: int = DEMO_PARAMS["texture_size"],
+) -> dict[str, Any]:
+    """Run TRELLIS stage 3 (Paint) + decode + bake on a saved `*_shape.pt` bundle."""
+    import torch
+    from trellis2.modules.sparse import SparseTensor
+
+    raw_image = _require_cutout_rgba(image_path, allow_uncut=allow_uncut)
+    started = time.time()
+    pipeline = load_pipeline(vendor_root, sparse_attn_backend, load_rembg=False)
+    device = torch.device("mps")
+    bundle = torch.load(shape_path, map_location="cpu", weights_only=True)
+    shape_slat = SparseTensor(feats=bundle["shape_slat_feats"].to(device), coords=bundle["coords"].to(device))
+    res = int(bundle["res"])
+    pipeline_type = bundle.get("pipeline_type", pipeline_type_for_resolution(DEMO_PARAMS["resolution"]))
+    image = pipeline.preprocess_image(raw_image.convert("RGBA"))
+    tex_slat = sample_tex_from_shape(
+        pipeline, image, shape_slat, res, seed=seed,
+        tex_slat_sampler_params=sampler_params("tex_slat"),
+        pipeline_type=pipeline_type,
+    )
+    origin = bundle_origin(image_path, None)
+    decode_bundle, decode_seconds = _decode_mesh(
+        pipeline, shape_slat, tex_slat, res,
+        pipeline_type=pipeline_type, seed=seed, origin=origin,
+    )
+    if save_decode:
+        torch.save(decode_bundle, output_path.with_name(output_path.stem + "_decode.pt"))
+    del pipeline
+    _release_mps_memory()
+    _bake_export(
+        decode_bundle["vertices"], decode_bundle["faces"], decode_bundle["attrs"],
+        decode_bundle["coords"], decode_bundle["attr_layout"], decode_bundle["res"],
+        output_path, decimation_target=decimation_target, texture_size=texture_size, pre_cap=pre_cap,
+    )
+    timings = {"decode": round(decode_seconds, 2), "total": round(time.time() - started, 2)}
+    manifest = build_manifest(
+        image=str(image_path), output=str(output_path),
+        params={**DEMO_PARAMS, "decimation_target": decimation_target, "texture_size": texture_size,
+                "painted_from_shape": str(shape_path)},
+        pipeline_type=pipeline_type, seed=seed, timings=timings,
+        artifacts={"glb": {"path": str(output_path), "bytes": output_path.stat().st_size}},
+        load_rembg=False, sparse_attn_backend=sparse_attn_backend, matte_model=matted_with,
+    )
+    _write_records(manifest, image=image_path, output_path=output_path,
+                   vendor_root=vendor_root, resumed_from="shape")
+    return manifest
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1131,6 +1437,21 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.check:
         return check_environment(vendor_root, args.sparse_attn_backend)
+
+    if args.shape_only and args.paint_from is not None:
+        raise SystemExit("--shape-only and --paint-from cannot be used together")
+
+    if args.paint_from is not None:
+        if args.image is None or args.output is None or not args.paint_from.is_file():
+            raise SystemExit("give input image, output GLB path, and an existing --paint-from bundle")
+        generate_paint_from_shape(
+            args.image, args.paint_from, args.output, vendor_root,
+            seed=args.seed, sparse_attn_backend=args.sparse_attn_backend,
+            save_decode=args.save_decode, pre_cap=args.pre_cap,
+            matted_with=args.matted_with, allow_uncut=args.allow_uncut,
+            decimation_target=args.decimation_target, texture_size=args.texture_size,
+        )
+        return 0
 
     if args.from_decode is not None:
         out = args.output or args.image  # accept the GLB path in either positional slot
@@ -1166,6 +1487,15 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("image and output are required (or pass --check)")
     if not args.image.is_file():
         raise SystemExit(f"missing input image: {args.image}")
+
+    if args.shape_only:
+        generate_shape_only(
+            args.image, args.output, vendor_root,
+            seed=args.seed, sparse_attn_backend=args.sparse_attn_backend,
+            matted_with=args.matted_with, allow_uncut=args.allow_uncut,
+            resolution=args.resolution,
+        )
+        return 0
 
     generate(
         args.image,

@@ -925,3 +925,123 @@ def test_a_pristine_tree_is_still_refused_not_patched_behind_the_users_back(tmp_
     before = pipeline.read_text()
     assert "BRIA RMBG-2.0" in gen.bria_refusal(vendor)
     assert pipeline.read_text() == before
+
+
+def test_sample_shape_only_skips_tex_and_restores_hooks():
+    tex_called = False
+
+    class FakePipeline:
+        def sample_tex_slat(self, *_a, **_k):
+            nonlocal tex_called
+            tex_called = True
+            return "tex"
+
+        def decode_latent(self, *_a, **_k):
+            return "decoded"
+
+        def run(self, image, return_latent=True, **_k):
+            tex = self.sample_tex_slat()
+            out = self.decode_latent("shape", tex, 1024)
+            return out, ("shape", tex, 1024)
+
+    pipe = FakePipeline()
+    orig_tex, orig_dec = pipe.sample_tex_slat, pipe.decode_latent
+    shape_slat, res = gen.sample_shape_only_without_decode(pipe, "img")
+    assert (shape_slat, res) == ("shape", 1024)
+    assert tex_called is False
+    assert pipe.sample_tex_slat == orig_tex and pipe.decode_latent == orig_dec
+
+
+def test_parse_args_accepts_shape_only_and_paint_from():
+    a = gen.parse_args(["in.png", "out.glb", "--shape-only"])
+    b = gen.parse_args(["in.png", "out.glb", "--paint-from", "s_shape.pt"])
+    assert a.shape_only is True and a.paint_from is None
+    assert b.shape_only is False and b.paint_from == Path("s_shape.pt")
+
+
+def test_sample_tex_from_shape_uses_1024_cond_for_non_512_pipelines():
+    seen = []
+
+    class FakePipeline:
+        models = {"tex_slat_flow_model_1024": "m1024", "tex_slat_flow_model_512": "m512"}
+
+        def get_cond(self, images, cond_res):
+            seen.append(cond_res)
+            return f"cond-{cond_res}"
+
+        def sample_tex_slat(self, cond, model, shape_slat, params):
+            return (cond, model)
+
+    pipe = FakePipeline()
+    assert gen.sample_tex_from_shape(pipe, "img", "s", 1024, seed=0, tex_slat_sampler_params={}, pipeline_type="1024_cascade") == ("cond-1024", "m1024")
+    assert gen.sample_tex_from_shape(pipe, "img", "s", 512, seed=0, tex_slat_sampler_params={}, pipeline_type="512") == ("cond-512", "m512")
+    assert seen == [1024, 512]
+
+
+def test_shape_bundle_loads_with_weights_only_and_decodes_under_no_grad():
+    for name in ("trellis_space_generate.py", "trellis_cuda_generate.py"):
+        src = (Path(__file__).resolve().parent.parent / "scripts" / name).read_text(encoding="utf-8")
+        assert 'torch.load(shape_path, map_location="cpu", weights_only=True)' in src, name
+        assert "with torch.no_grad():\n        mesh = pipeline.decode_shape_slat(shape_slat, res)[0]" in src, name
+
+
+def test_shape_only_and_paint_enforce_cutout_and_write_provenance(tmp_path):
+    from PIL import Image
+
+    opaque = tmp_path / "opaque.png"
+    Image.new("RGB", (16, 16), (120, 80, 40)).save(opaque)
+    with pytest.raises(SystemExit, match="transparent alpha"):
+        gen._require_cutout_rgba(opaque, allow_uncut=False)
+    src = (Path(__file__).resolve().parent.parent / "scripts" / "trellis_space_generate.py").read_text(encoding="utf-8")
+    shape_fn = src.split("def generate_shape_only(")[1].split("def generate_paint_from_shape(")[0]
+    paint_fn = src.split("def generate_paint_from_shape(")[1].split("def main(")[0]
+    assert "_require_cutout_rgba(" in shape_fn and "_write_records(" in shape_fn
+    assert "_require_cutout_rgba(" in paint_fn and "_write_records(" in paint_fn
+
+
+def test_rebuild_grey_mesh_uses_narrow_band_dc_and_1m_target():
+    import torch
+
+    calls = []
+
+    class FakeCuMesh:
+        def init(self, v, f):
+            self.v, self.f = v, f
+            calls.append(("init", int(f.shape[0])))
+
+        def fill_holes(self, max_hole_perimeter):
+            calls.append(("fill_holes", max_hole_perimeter))
+
+        def read(self):
+            return self.v, self.f
+
+        def simplify(self, target):
+            calls.append(("simplify", target))
+
+    class FakeRemeshing:
+        @staticmethod
+        def remesh_narrow_band_dc(v, f, **kwargs):
+            calls.append(("remesh_narrow_band_dc", kwargs["resolution"], kwargs["band"], kwargs["project_back"]))
+            return v, f
+
+    class FakeCumeshMod:
+        CuMesh = FakeCuMesh
+        remeshing = FakeRemeshing
+
+        @staticmethod
+        def cuBVH(v, f):
+            calls.append(("cuBVH", int(f.shape[0])))
+            return "bvh"
+
+    verts = torch.zeros((4, 3), dtype=torch.float32)
+    faces = torch.tensor([[0, 1, 2], [1, 2, 3]], dtype=torch.int32)
+    out_v, out_f = gen.rebuild_grey_mesh(verts, faces, 1024, cumesh=FakeCumeshMod)
+    assert out_v.shape == (4, 3) and out_f.shape == (2, 3)
+    assert calls == [
+        ("init", 2),
+        ("fill_holes", gen.GREY_HOLE_PERIMETER),
+        ("cuBVH", 2),
+        ("remesh_narrow_band_dc", 1024, gen.GREY_REBUILD_BAND, 0.0),
+        ("init", 2),
+        ("simplify", gen.GREY_FACES),
+    ]

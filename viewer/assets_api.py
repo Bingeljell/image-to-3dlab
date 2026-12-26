@@ -382,6 +382,32 @@ def _prop_sets(output: Path) -> list[dict[str, Any]]:
     return found
 
 
+def _shape_meta(model_file: Path | None, rel) -> tuple[bool, str | None]:
+    """Return `(shape_only, shape_cache_rel)` for a discovered model GLB."""
+    if model_file is None:
+        return False, None
+    shape_only = False
+    for meta_path in (model_file.with_name(f"{model_file.stem}.provenance.json"),
+                      model_file.with_suffix(".json")):
+        if not meta_path.is_file():
+            continue
+        try:
+            data = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        params = data.get("parameters") or data.get("params") or {}
+        if params.get("shape_only") is True:
+            shape_only = True
+            break
+    cache = None
+    for candidate in (model_file.with_suffix(".shape.bin"),
+                      model_file.with_name(f"{model_file.stem}_shape.pt")):
+        if candidate.is_file():
+            cache = rel(candidate)
+            break
+    return shape_only, cache
+
+
 def _ultra_detail_painted(model_file: Path, mode: str, rel) -> str | None:
     """Return the vertex-painted Ultra detail GLB for ``mode`` (`fast` or `best`)."""
     candidate = model_file.with_name(f"{model_file.stem}_ultradetail_{mode}_painted.glb")
@@ -570,6 +596,8 @@ def list_assets(output: Path, with_runs: bool = False) -> list[dict[str, Any]]:
             "sides": {side: rel(f) for side, f in sides.items()} if (sides := _sides(
                 model["file"] if model else None, output)) else None,
             "model": rel(model["file"]) if model else None,
+            "shape_only": _shape_meta(model["file"] if model else None, rel)[0],
+            "shape_cache": _shape_meta(model["file"] if model else None, rel)[1],
             "made_with": model.get("made_with") if model else None,
             "ultradetail_fast": rel(ud_fast) if model and (ud_fast := model["file"].with_name(
                 f"{model['file'].stem}_ultradetail_fast.glb")).is_file() else None,

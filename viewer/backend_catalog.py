@@ -226,6 +226,8 @@ class WeightSet:
         }
 
 
+SPLIT_SHAPE_PAINT_IDS = frozenset({"pixal3d", "trellis", "trellis-space", "trellis-cuda", "trellis-rocm"})
+
 HOST_OVERRIDABLE = frozenset({"label", "tradeoff", "caveat", "setup_fetches_weights",
                               "setup_minutes"})
 
@@ -439,6 +441,7 @@ class Backend:
             "id": self.id,
             "label": said.get("label", self.label),
             "kind": self.kind,
+            "supports_split": self.id in SPLIT_SHAPE_PAINT_IDS,
             "rank": self.rank,
             "recommended": self.rank == 1 or self.suggested_here(),
             "best_for": self.best_for,

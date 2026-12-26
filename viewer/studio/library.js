@@ -30,8 +30,9 @@ export function stepDone(asset, stepId) {
 
 /** Whether a step that is not done can run now: the file it starts from is there. */
 export function stepReady(asset, stepId) {
+  const painted = !!((asset.model && !asset.shape_only) || asset.finished);
   const model = !!(asset.model || asset.finished);
-  return { model: !!asset.picture, finished: model, rigged: model, animated: !!asset.rigged }[stepId] ?? false;
+  return { model: !!asset.picture, finished: painted, rigged: model, animated: !!asset.rigged }[stepId] ?? false;
 }
 
 /** 'done', 'now' (can run) or 'later' (waits on an earlier step), per step. */

@@ -602,9 +602,9 @@ def test_initial_library_failure_keeps_controls_hidden_and_retries_in_loader():
 
 @pytest.mark.skipif(NODE is None, reason="Node is required to execute browser ES modules")
 def test_library_filters_wrap_before_select_labels_are_clipped():
-    """The filter row's columns have room for their native select arrows and labels."""
+    """The filter row wraps cleanly so native select arrows and labels never clip."""
     css = (REPO / "viewer" / "studio" / "studio.css").read_text()
-    assert "grid-template-columns: repeat(auto-fit, minmax(112px, 1fr))" in css
+    assert ".library-toolbar .lib-filters { display: flex; flex-wrap: wrap;" in css
 
 
 @pytest.mark.skipif(NODE is None, reason="Node is required to execute browser ES modules")

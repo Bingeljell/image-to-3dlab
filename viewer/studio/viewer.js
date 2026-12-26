@@ -37,7 +37,7 @@ export function pictureMaxHeight(stageRect, headerRect, controlsHeight, captionH
   return Math.max(0, Math.floor(stageRect.height - top - controlsHeight - captionHeight - gap * 2 - breathing));
 }
 
-export function createStudioViewer({ stage, logoUrl, onClipChange, fixSession = null }) {
+export function createStudioViewer({ stage, logoUrl, onClipChange, onCameraChange = null, fixSession = null, interactive = true }) {
   const pane = document.createElement('div');
   pane.className = 'sv-pane';
   pane.innerHTML = '<span class="stats" hidden></span>';
@@ -108,6 +108,13 @@ export function createStudioViewer({ stage, logoUrl, onClipChange, fixSession = 
     skeleton?.update();
     view.renderer.render(view.scene, view.camera);
     drawGizmo();
+    if (onCameraChange) {
+      onCameraChange({
+        position: view.camera.position.toArray(),
+        target: view.controls.target.toArray(),
+        up: view.camera.up.toArray(),
+      });
+    }
     if (moving) requestRender();
   }
   function resize() {
@@ -625,6 +632,40 @@ export function createStudioViewer({ stage, logoUrl, onClipChange, fixSession = 
     if (keys[event.key]) snap(keys[event.key]);
   });
 
+  function setTool(act, on) {
+    const button = tools.querySelector(`[data-act="${act}"]`);
+    if (!button) return;
+    const next = Boolean(on);
+    button.setAttribute('aria-pressed', String(next));
+    if (act === 'clay' || act === 'normal') {
+      const other = tools.querySelector(`[data-act="${act === 'clay' ? 'normal' : 'clay'}"]`);
+      if (next && other) other.setAttribute('aria-pressed', 'false');
+      setLook(next ? act : 'paint');
+    }
+    if (act === 'wire') setWireframe(next);
+    if (act === 'grid' && view?.floor) { view.floor.visible = next; requestRender(); }
+    if (act === 'bones') setSkeleton(next);
+  }
+
+  function getCameraState() {
+    if (!view) return null;
+    return {
+      position: view.camera.position.toArray(),
+      target: view.controls.target.toArray(),
+      up: view.camera.up.toArray(),
+    };
+  }
+
+  function syncCamera(state) {
+    if (!view || !state) return;
+    view.camera.position.fromArray(state.position);
+    view.controls.target.fromArray(state.target);
+    view.camera.up.fromArray(state.up);
+    view.camera.lookAt(view.controls.target);
+    requestRender();
+  }
+
+  if (!interactive) tools.style.display = 'none';
   drawGizmo();
-  return { load, showImage, showEmpty, setClips, setFacing, snap, dispose };
+  return { load, showImage, showEmpty, setClips, setFacing, setTool, getCameraState, syncCamera, snap, dispose };
 }

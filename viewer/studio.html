@@ -8,9 +8,13 @@
 <link rel="icon" href="./studio/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./studio/studio.css">
 </head>
-<body>
+<body data-view="library">
 <header class="bar">
-  <a class="brand" href="./studio.html" aria-label="AssetFurnace"><img src="./studio/mark.svg" alt=""><b>Asset<span>Furnace</span></b></a>
+  <a class="brand" href="./studio.html#library" id="brandLink" aria-label="AssetFurnace"><img src="./studio/mark.svg" alt=""><b>Asset<span>Furnace</span></b></a>
+  <nav class="bar-nav" aria-label="Studio views">
+    <button type="button" class="nav-tab" id="navLibrary" aria-current="page">Library</button>
+    <button type="button" class="nav-tab" id="navCreate">Create</button>
+  </nav>
   <span class="spacer"></span>
   <button class="ghost tip-left" id="openBtn" data-tip="Look at a GLB from your computer, or drop one anywhere. Nothing is copied or saved.">Open GLB</button>
   <input type="file" id="openFile" accept=".glb" hidden>
@@ -23,102 +27,236 @@
   <a class="ghost tip-left" href="./setup.html" data-tip="What's installed, how much disk it uses, and what you can add.">Setup</a>
 </header>
 
-<div class="studio">
-  <aside class="col lib" aria-label="Your assets">
-    <div class="lib-head">
-      <button class="primary tip-up" id="createBtn" data-tip="Describe what you want, drop a picture, or bring a GLB. AssetFurnace runs the steps for you.">+ Create</button>
-      <div class="lib-controls" id="libControls" hidden inert>
-        <input type="search" id="search" placeholder="Search your assets" aria-label="Search your assets" autocomplete="off">
-        <div class="seg" role="group" aria-label="Filter">
-          <button aria-pressed="true" data-filter="all">All</button>
-          <button aria-pressed="false" data-filter="characters">Characters</button>
-          <button aria-pressed="false" data-filter="props">Props</button>
-        </div>
-        <div class="lib-filters">
-          <select id="stageFilter" aria-label="Show assets at this step">
-            <option value="all">Any step</option><option value="picture">Picture</option><option value="model">3D model</option>
-            <option value="finished">Finished</option><option value="rigged">Rigged</option><option value="animated">Animated</option></select>
-          <select id="engineFilter" aria-label="Show assets made by this engine"><option value="all">Any engine</option></select>
-          <select id="sortBy" aria-label="Sort"><option value="newest">Newest</option><option value="name">Name</option></select>
-          <label class="check small"><input type="checkbox" id="starredOnly"> <span>★ Main only</span></label>
-        </div>
+<section class="lib library-view" id="libraryView" aria-label="Your assets">
+  <div class="library-inner">
+    <div class="library-titlebar">
+      <div>
+        <h1>Library</h1>
+        <p class="library-count" id="libFoot"></p>
       </div>
-      <div class="lib-load" id="libLoad" role="status" aria-live="polite"><span class="loader" aria-hidden="true"></span><span>Loading your assets…</span></div>
+      <button class="primary tip-left" id="createBtn" data-tip="Describe what you want, drop a picture, or bring a GLB. AssetFurnace runs the steps for you.">+ Create</button>
     </div>
-    <div class="scroll"><ul class="assets" id="assetList" aria-live="polite"></ul></div>
-    <div class="lib-foot"><span id="libFoot"></span>
-      <label class="hidden-toggle" data-tip="Hidden assets stay on disk; this shows them again." hidden><input type="checkbox" id="showHidden"> <span id="hiddenLabel"></span></label></div>
+    <div class="lib-controls library-toolbar" id="libControls" hidden inert>
+      <input type="search" id="search" placeholder="Search your assets" aria-label="Search your assets" autocomplete="off">
+      <div class="seg" role="group" aria-label="Filter">
+        <button aria-pressed="true" data-filter="all">All</button>
+        <button aria-pressed="false" data-filter="characters">Characters</button>
+        <button aria-pressed="false" data-filter="props">Props</button>
+      </div>
+      <div class="lib-filters">
+        <select id="stageFilter" aria-label="Show assets at this step">
+          <option value="all">Any step</option><option value="picture">Picture</option><option value="model">3D model</option>
+          <option value="finished">Finished</option><option value="rigged">Rigged</option><option value="animated">Animated</option></select>
+        <select id="engineFilter" aria-label="Show assets made by this engine"><option value="all">Any engine</option></select>
+        <select id="sortBy" aria-label="Sort"><option value="newest">Newest</option><option value="name">Name</option></select>
+        <label class="check small"><input type="checkbox" id="starredOnly"> <span>★ Main only</span></label>
+        <label class="hidden-toggle check small" data-tip="Hidden assets stay on disk; this shows them again." hidden><input type="checkbox" id="showHidden"> <span id="hiddenLabel"></span></label>
+      </div>
+    </div>
+    <div class="lib-load" id="libLoad" role="status" aria-live="polite"><span class="loader" aria-hidden="true"></span><span>Loading your assets…</span></div>
+    <ul class="assets library-grid" id="assetList" aria-live="polite"></ul>
+  </div>
+  <dialog id="libraryPreview" class="studio-dialog library-preview" aria-labelledby="previewTitle">
+    <header class="dialog-head">
+      <div>
+        <h2 id="previewTitle"></h2>
+        <span class="meta" id="previewMeta"></span>
+      </div>
+      <button type="button" class="ghost small" id="previewCloseBtn">Close</button>
+    </header>
+    <div class="preview-stage stage" id="previewStage"></div>
+    <footer class="dialog-foot">
+      <button type="button" class="primary" id="previewOpenBtn">Open in Studio</button>
+    </footer>
+  </dialog>
+</section>
+
+<div class="studio" id="workspaceView" hidden>
+  <aside class="col journey" id="journeyRail" aria-label="Asset steps">
+    <div class="journey-head">
+      <button type="button" class="ghost small" id="backToLibrary">← Library</button>
+      <span class="meta" id="sideKind"></span>
+    </div>
+    <div class="journey-caption">Your asset</div>
+    <div class="version-switch" id="versionSwitch" role="group" aria-label="Asset versions" hidden></div>
+    <ol class="journey-steps" id="journeySteps"></ol>
+    <div class="journey-foot">
+      <p class="journey-next" id="journeyNext" hidden></p>
+      <button type="button" class="primary journey-export" id="journeyExport" disabled>Export</button>
+    </div>
   </aside>
 
   <main class="col stage" id="stage" aria-label="3D viewer">
-    <div class="hud tl"><div class="title" id="vTitle"></div><div class="meta" id="vMeta"></div>
-      <div class="model-switch" id="modelSwitch" role="group" aria-label="Which model to show" hidden></div></div>
+    <div class="hud tl">
+      <div class="stage-banner" id="stageBanner" hidden>
+        <strong id="stageBannerTitle"></strong>
+        <small id="stageBannerSub"></small>
+      </div>
+      <div class="title" id="vTitle"></div>
+      <div class="meta" id="vMeta"></div>
+      <div class="model-switch" id="modelSwitch" role="group" aria-label="Which model to show" hidden></div>
+      <div class="source-pics" id="sourcePics" role="group" aria-label="Source pictures" hidden>
+        <button type="button" class="source-pic tip-right" id="sourceFrontBtn" data-side="front" aria-pressed="false" data-tip="Lay the front picture over the 3D model to check proportions." hidden>
+          <img id="sourceFrontImg" alt="Front picture"><span>Front</span>
+        </button>
+        <button type="button" class="source-pic tip-right" id="sourceBackBtn" data-side="back" aria-pressed="false" data-tip="Lay the back picture over the 3D model." hidden>
+          <img id="sourceBackImg" alt="Back picture"><span>Back</span>
+        </button>
+        <button type="button" class="ghost small original-btn tip-right" id="originalToggle" aria-pressed="false" data-tip="Pin the original picture in the corner while you spin the model.">Original</button>
+      </div>
+    </div>
+    <div class="compare-stage" id="compareStage" aria-hidden="true" hidden></div>
+    <div class="wipe-layer" id="wipeLayer" hidden>
+      <span class="wipe-tag wipe-tag-left" id="wipeLeftTag"></span>
+      <span class="wipe-tag wipe-tag-right" id="wipeRightTag"></span>
+      <div class="wipe-line" id="wipeLine" role="slider" tabindex="0" aria-label="Drag to compare models" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50">
+        <span class="wipe-knob" aria-hidden="true">⇄</span>
+      </div>
+    </div>
+    <div class="compare-bar" id="compareBar" hidden>
+      <label>Left <select id="compareLeft"></select></label>
+      <span aria-hidden="true">⇄</span>
+      <label>Right <select id="compareRight"></select></label>
+      <button type="button" class="ghost small" id="compareClose">Done</button>
+    </div>
+    <img class="picture-overlay" id="pictureOverlay" alt="" hidden>
+    <div class="overlay-controls" id="overlayControls" hidden>
+      <b id="overlayTitle">Front picture</b>
+      <label>See-through <input type="range" id="overlayRange" min="0" max="100" value="45"></label>
+      <button type="button" class="ghost small" id="overlayClose">Close</button>
+    </div>
+    <aside class="original-inset" id="originalInset" aria-label="Original picture" hidden>
+      <div class="original-inset-head" id="originalInsetHead">
+        <span>Original</span>
+        <button type="button" class="ghost small" id="originalHide">Hide</button>
+      </div>
+      <div class="original-inset-body"><img id="originalInsetImg" alt="Original picture"></div>
+    </aside>
+    <aside class="stage-stats" id="stageStats" aria-label="Model statistics" hidden>
+      <dl class="stage-stats-list" id="stageStatsList"></dl>
+      <div class="stage-stats-foot">
+        <button type="button" class="ghost small" id="stageStatsHide">Hide</button>
+      </div>
+    </aside>
+    <button type="button" class="ghost small stage-stats-show" id="stageStatsShow" hidden>Model stats</button>
     <div class="progress" id="progress" hidden aria-live="polite"></div>
   </main>
 
-  <aside class="col side" aria-label="Steps">
-    <div class="side-head"><h2>Steps</h2><span class="side-right"><span class="meta" id="sideKind"></span>
+  <aside class="col side" aria-label="Step details">
+    <div class="side-head"><h2 id="stepHeading">Steps</h2><span class="side-right">
       <button class="ghost small tip-left" id="mainBtn" data-tip="Mark this version as the main one: the one to export and use in your game." hidden>☆ Main</button>
       <button class="ghost small tip-left" id="deleteBtn" data-tip="Delete this version from your disk. You will be asked first." hidden>Delete</button>
       <button class="ghost small tip-left" id="hideBtn" data-tip="Hide from the Library. Nothing is deleted; turn on Show hidden to see it again." hidden>Hide</button></span></div>
     <div class="delbar" id="deleteBar" role="alertdialog" aria-live="polite" hidden></div>
-    <div class="scroll"><ol class="steps" id="steps"></ol></div>
-    <div class="side-foot">
-      <section class="file-card" id="fileCard" hidden aria-label="This model">
-        <h3>This model</h3>
-        <dl class="model-stats" id="modelStats" hidden></dl>
-        <div class="file-actions" id="fileActions">
-          <button class="ghost small" id="revealBtn" data-tip="Open the folder this file is in, with the file selected." hidden>Show in folder</button>
-          <button class="ghost small" id="copyPathBtn" data-tip="Copy the file's full path on this computer.">Copy path</button>
-          <button class="ghost small" id="robloxBtn" data-tip="Makes a copy Roblox Studio can import: right size, right pictures. Warns if it's too detailed for Roblox.">Export for Roblox</button>
-          <button class="ghost small" id="printBtn" data-tip="Saves a watertight copy scaled in millimetres for 3D printing (.3MF or .STL).">Export for 3D print</button>
-        </div>
-        <div class="file-actions" id="printOptions" hidden>
-          <select id="printFormat" aria-label="3D print format">
-            <option value="3mf" selected>.3MF</option>
-            <option value="stl">.STL</option>
-          </select>
-          <input id="printHeightMm" type="number" min="5" max="1000" step="1" value="150" aria-label="Height in millimetres">
-          <button class="ghost small" id="printGoBtn">Save</button>
-        </div>
-        <ul class="roblox-result" id="robloxResult" aria-live="polite" hidden></ul>
-        <ul class="roblox-result" id="printResult" aria-live="polite" hidden></ul>
+    <div class="scroll">
+      <p class="step-why" id="stepWhy" hidden></p>
+      <ol class="steps focused-step" id="steps"></ol>
+      <div class="step-ultra-slot" id="stepUltraSlot">
         <details class="ultra-detail-panel" id="ultraDetailPanel" hidden>
-          <summary><span>Ultra detail</span><span class="ultra-badge" id="ultraDetailBadge"></span></summary>
+          <summary><span id="ultraDetailTitle">Ultra detail</span><span class="ultra-badge" id="ultraDetailBadge"></span></summary>
           <div class="ultra-detail-body">
             <p class="hint" id="ultraDetailHint"></p>
-            <select id="ultraDetailMode" aria-label="Ultra detail mode">
-              <option value="best" selected>Best (front &amp; back, ~4–8 min Mac)</option>
-              <option value="fast">Fast (quick preview, ~1 min Mac)</option>
-            </select>
-            <div class="ultra-detail-actions">
-              <button class="ultra-detail-btn" id="ultraDetailBtn">Run Ultra detail</button>
-              <button class="ghost small" id="ultraDetailCancelBtn" hidden>Cancel</button>
+            <div class="ultra-sculpt-row" id="ultraSculptRow">
+              <select id="ultraDetailMode" aria-label="Ultra detail mode">
+                <option value="best" selected>Best (front &amp; back, sharpest detail)</option>
+                <option value="fast">Fast (quick preview)</option>
+              </select>
+              <div class="ultra-detail-actions">
+                <button class="ultra-detail-btn" id="ultraDetailBtn">Run Ultra detail</button>
+                <button class="ghost small" id="ultraDetailCancelBtn" hidden>Cancel</button>
+              </div>
             </div>
             <div class="ultra-bake-row" id="ultraBakeRow" hidden>
               <div class="ultra-paint-opt">
                 <button class="ghost small" id="ultraPaintBtn">Vertex paint</button>
-                <span class="hint">Full-res sculpt colour (no UVs; preview &amp; 3D print).</span>
+                <span class="hint">Adds colour straight to the high-detail sculpt (great for previews and 3D prints).</span>
               </div>
               <div class="ultra-bake-opt">
                 <div class="ultra-bake-controls">
                   <select id="ultraBakeFaces" aria-label="Game-ready triangle count">
-                    <option value="20000">20k tris</option>
-                    <option value="40000" selected>40k tris</option>
-                    <option value="100000">100k tris</option>
+                    <option value="20000">20,000 triangles</option>
+                    <option value="40000" selected>40,000 triangles</option>
+                    <option value="100000">100,000 triangles</option>
                   </select>
                   <button class="ghost small" id="ultraBakeBtn">Bake &amp; Paint</button>
                 </div>
-                <span class="hint">Game-ready GLB with UVs, normal map &amp; Pixel Match.</span>
+                <span class="hint">Turns the high-detail sculpt into a lighter game-ready GLB with crisp textures.</span>
               </div>
             </div>
             <p class="hint" id="ultraDetailStatus" aria-live="polite" hidden></p>
           </div>
         </details>
-      </section>
-      <a class="primary export" id="download" data-tip="Download this model as a GLB for Godot, Unity, Unreal, Blender or three.js." hidden download>Download GLB</a></div>
+      </div>
+      <div class="step-next-row" id="stepNextRow" hidden>
+        <button type="button" class="primary" id="stepNextBtn"></button>
+      </div>
+    </div>
+    <div class="side-foot">
+      <div class="export-summary" id="exportSummary" hidden>
+        <span class="meta" id="exportSummaryText"></span>
+        <button type="button" class="ghost small" id="openExportBtn">Export…</button>
+      </div>
+    </div>
   </aside>
 </div>
+
+<dialog id="exportDialog" class="studio-dialog export-dialog" aria-labelledby="exportDialogTitle">
+  <header class="dialog-head">
+    <div>
+      <h2 id="exportDialogTitle">Export model</h2>
+      <span class="meta" id="exportDialogSub"></span>
+    </div>
+    <button type="button" class="ghost small" id="exportCloseBtn">Close</button>
+  </header>
+  <div class="export-body">
+    <div class="export-section" id="exportModelPickerWrap" hidden>
+      <label class="field">Which model<select id="exportModelSelect"></select></label>
+    </div>
+    <p class="export-filename meta" id="exportFilename" hidden></p>
+    <section class="file-card" id="fileCard" hidden aria-label="This model">
+      <dl class="model-stats" id="modelStats" hidden></dl>
+    </section>
+    <div class="export-section">
+      <span class="export-label">Format</span>
+      <div class="seg export-formats" role="tablist" aria-label="Export format">
+        <button type="button" role="tab" data-export-fmt="glb" aria-pressed="true">GLB</button>
+        <button type="button" role="tab" data-export-fmt="roblox" aria-pressed="false">Roblox Studio</button>
+        <button type="button" role="tab" data-export-fmt="print" aria-pressed="false">3D Print</button>
+      </div>
+    </div>
+    <div class="export-pane" data-export-pane="glb">
+      <p class="hint">Standard 3D file for Godot, Unity, Unreal, Blender, and Three.js.</p>
+      <p class="hint" id="exportMoveTip" hidden></p>
+      <a class="primary export" id="download" data-tip="Download this model as a GLB for Godot, Unity, Unreal, Blender or three.js." hidden download>Download GLB</a>
+    </div>
+    <div class="export-pane" data-export-pane="roblox" hidden>
+      <p class="hint">Exports a Roblox-ready copy scaled to studs with separate texture maps, and warns if it exceeds Roblox limits.</p>
+      <button type="button" class="primary" id="robloxBtn">Export for Roblox</button>
+      <ul class="roblox-result" id="robloxResult" aria-live="polite" hidden></ul>
+    </div>
+    <div class="export-pane" data-export-pane="print" hidden>
+      <p class="hint">Saves a watertight copy scaled in millimetres for 3D printing (.3MF or .STL).</p>
+      <p class="hint" id="exportPrintTip" hidden></p>
+      <div class="file-actions" id="printOptions">
+        <select id="printFormat" aria-label="3D print format">
+          <option value="3mf" selected>.3MF</option>
+          <option value="stl">.STL</option>
+        </select>
+        <input id="printHeightMm" type="number" min="5" max="1000" step="1" value="150" aria-label="Height in millimetres">
+        <span class="meta">mm tall</span>
+        <button type="button" class="primary" id="printGoBtn">Save 3D print file</button>
+      </div>
+      <ul class="roblox-result" id="printResult" aria-live="polite" hidden></ul>
+    </div>
+  </div>
+  <footer class="dialog-foot export-foot" id="fileActions">
+    <div class="export-local-actions">
+      <button type="button" class="ghost small" id="revealBtn" data-tip="Open the folder this file is in, with the file selected." hidden>Show in folder</button>
+      <button type="button" class="ghost small" id="copyPathBtn" data-tip="Copy the file's full path on this computer.">Copy path</button>
+    </div>
+    <button type="button" class="ghost small" id="exportDoneBtn">Done</button>
+  </footer>
+</dialog>
 
 <script src="./request-header.js"></script>
 <script type="importmap">

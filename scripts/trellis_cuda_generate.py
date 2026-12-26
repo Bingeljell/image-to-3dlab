@@ -492,7 +492,8 @@ def generate_shape_only(image_path: Path, output: Path, vendor_root: Path, *, se
                 "res": int(res), "pipeline_type": pipeline_type, "seed": seed,
                 "images": [str(image_path)]}, shape_path)
     decode_started = time.time()
-    mesh = pipeline.decode_shape_slat(shape_slat, res)[0]
+    with torch.no_grad():
+        mesh = pipeline.decode_shape_slat(shape_slat, res)[0]
     space.export_grey_shape_glb(mesh, output)
     decode_seconds = time.time() - decode_started
     artifacts = {
@@ -523,7 +524,7 @@ def generate_paint_from_shape(image_path: Path, shape_path: Path, output: Path, 
     from PIL import Image
     from trellis2.modules.sparse import SparseTensor
 
-    bundle = torch.load(shape_path, map_location="cpu", weights_only=False)
+    bundle = torch.load(shape_path, map_location="cpu", weights_only=True)
     shape_slat = SparseTensor(feats=bundle["shape_slat_feats"].cuda(), coords=bundle["coords"].cuda())
     res = int(bundle["res"])
     with Image.open(prepared) as opened:

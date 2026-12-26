@@ -1231,7 +1231,8 @@ def generate_shape_only(
         "images": [str(image_path)],
     }, shape_path)
     decode_started = time.time()
-    mesh = pipeline.decode_shape_slat(shape_slat, res)[0]
+    with torch.no_grad():
+        mesh = pipeline.decode_shape_slat(shape_slat, res)[0]
     export_grey_shape_glb(mesh, output_path)
     decode_seconds = time.time() - decode_started
     del pipeline
@@ -1277,7 +1278,7 @@ def generate_paint_from_shape(
     started = time.time()
     pipeline = load_pipeline(vendor_root, sparse_attn_backend, load_rembg=False)
     device = torch.device("mps")
-    bundle = torch.load(shape_path, map_location="cpu", weights_only=False)
+    bundle = torch.load(shape_path, map_location="cpu", weights_only=True)
     shape_slat = SparseTensor(feats=bundle["shape_slat_feats"].to(device), coords=bundle["coords"].to(device))
     res = int(bundle["res"])
     pipeline_type = bundle.get("pipeline_type", pipeline_type_for_resolution(DEMO_PARAMS["resolution"]))

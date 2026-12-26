@@ -976,3 +976,10 @@ def test_sample_tex_from_shape_uses_1024_cond_for_non_512_pipelines():
     assert gen.sample_tex_from_shape(pipe, "img", "s", 1024, seed=0, tex_slat_sampler_params={}, pipeline_type="1024_cascade") == ("cond-1024", "m1024")
     assert gen.sample_tex_from_shape(pipe, "img", "s", 512, seed=0, tex_slat_sampler_params={}, pipeline_type="512") == ("cond-512", "m512")
     assert seen == [1024, 512]
+
+
+def test_shape_bundle_loads_with_weights_only_and_decodes_under_no_grad():
+    for name in ("trellis_space_generate.py", "trellis_cuda_generate.py"):
+        src = (Path(__file__).resolve().parent.parent / "scripts" / name).read_text(encoding="utf-8")
+        assert 'torch.load(shape_path, map_location="cpu", weights_only=True)' in src, name
+        assert "with torch.no_grad():\n        mesh = pipeline.decode_shape_slat(shape_slat, res)[0]" in src, name

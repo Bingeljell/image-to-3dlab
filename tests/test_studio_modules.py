@@ -2159,3 +2159,17 @@ def test_journey_steps_and_default_focus_match_asset_progress():
     assert out["sheetSteps"] == [["picture", "Picture"], ["model", "3D model"], ["finished", "Split props"]]
     assert out["defaults"] == ["animated", "picture", "finished"]
     assert out["hints"] == ["Ready to export", "Next: 3D model"]
+
+
+@needs_node
+def test_finish_step_includes_scannable_detail_cards_and_animate_uses_dropdown():
+    out = _run("steps.js", f"""
+      const knight = {json.dumps(KNIGHT)};
+      const fin = m.stepBody('finished', knight, {{ engines: [], presets: [], blenderReady: true }});
+      const anim = m.stepBody('animated', knight, {{ engines: [], presets: [{{ id: 'walk', label: 'Walk', in_place: true, speed: 1 }}], blenderReady: true }});
+      console.log(JSON.stringify({{
+        hasCards: fin.includes('data-detail-card="10000"') && fin.includes('data-detail-card="20000"') && fin.includes('data-detail-card="40000"') && fin.includes('data-detail-card="full"'),
+        hasDropdown: anim.includes('<select data-k="move">'),
+        hasMadeMoves: anim.includes('made-moves') && anim.includes('dance'),
+      }}));""")
+    assert out == {"hasCards": True, "hasDropdown": True, "hasMadeMoves": True}

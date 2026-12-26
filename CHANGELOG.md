@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Studio: Quick Preview modal on Library cards** (`viewer/studio.html`, `viewer/studio/app.js`, `viewer/studio/studio.css`): adds a `Preview` button on Library cards to spin 3D models, inspect moves, or view pictures in a modal without leaving the Library.
 
 ### Changed
+- **Studio: scannable Finish detail cards and compact Animate move picker** (`viewer/studio/steps.js`, `viewer/studio/studio.css`): adds 4 quick detail preset cards (`Light`, `Game`, `High`, `Full detail`) synced with the Finish preset menu, and replaces the wall of 27 move chips with a clean move dropdown and compact list of added moves.
 - **Studio: 3-column step-by-step Asset Workspace with journey rail** (`viewer/studio.html`, `viewer/studio/views.js`, `viewer/studio/app.js`, `viewer/studio/studio.css`): adds a left step-journey rail (`Picture → 3D model → Finish → Rig → Animate → Skins`), a centered step banner over the 3D stage, and a right panel focused on only the selected step with a `Next` action.
 - **Studio: full-page Library card grid and hash navigation** (`viewer/studio.html`, `viewer/studio/views.js`, `viewer/studio/app.js`, `viewer/studio/studio.css`): moves the Library out of the narrow sidebar into a full-page responsive card grid with `Library` / `Create` top navigation and `#library` / `#create` / `#asset=<id>` routing.
 

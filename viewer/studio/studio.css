@@ -99,6 +99,15 @@ body.is-create .journey { display: none; }
 .scroll { overflow-y: auto; min-height: 0; flex: 1; }
 .step-why { margin: 0; padding: 12px 16px 4px; font-size: 13px; color: var(--ash); line-height: 1.45; }
 .focused-step { padding-top: 6px; }
+.detail-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.detail-card { display: grid; gap: 2px; padding: 10px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--raise); text-align: left; transition: border-color .14s ease, background .14s ease; }
+.detail-card:hover { border-color: var(--line-hi); }
+.detail-card[aria-pressed="true"] { border-color: var(--ember); background: rgb(253 109 20 / .12); }
+.detail-card b { font-size: 13.5px; color: var(--bone); }
+.detail-card span { font: 500 11.5px/1.2 var(--f-num); color: var(--flame); }
+.detail-card small { font-size: 11.5px; color: var(--ash); }
+.made-moves { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 10px; }
+.made-pill { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line-hi); background: var(--raise); font-size: 12px; color: var(--bone); }
 .step-next-row { padding: 4px 14px 14px; }
 .step-next-row .primary { width: 100%; }
 

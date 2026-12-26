@@ -279,7 +279,13 @@ export function heroCard(asset) {
 
 function finishDetail(asset) {
   const heroOff = heroBlocked(asset);
-  return `<label class="field">Detail<select data-k="faces">
+  return `<div class="detail-cards" role="group" aria-label="Detail presets">
+      <button type="button" class="detail-card" data-detail-card="10000" aria-pressed="false"><b>Light</b><span>10k tris</span><small>Phones &amp; crowds</small></button>
+      <button type="button" class="detail-card" data-detail-card="20000" aria-pressed="true"><b>Game</b><span>20k tris</span><small>Most games</small></button>
+      <button type="button" class="detail-card" data-detail-card="40000" aria-pressed="false"><b>High</b><span>40k tris</span><small>PC &amp; close-ups</small></button>
+      <button type="button" class="detail-card" data-detail-card="full" aria-pressed="false"><b>Full detail</b><span>Raw + match</span><small>Renders &amp; stills</small></button>
+    </div>
+    <label class="field">Detail preset<select data-k="faces">
       <option value="10000">10,000 triangles · light</option>
       <option value="20000" selected>20,000 triangles · game-ready</option>
       <option value="40000">40,000 triangles · more detail</option>
@@ -305,7 +311,10 @@ function movePicker(asset, ctx, cta) {
   const have = new Set(asset.clips.map((c) => c.name));
   const stays = !!presets[0].in_place;
   const pace = (p) => Number(p.speed) || 1;   // strikes ship faster: Hook and Jab 1.3x, One-two 1.5x
-  return `<div class="moves" role="group" aria-label="Moves">${presets.map((p, i) => `<button class="chip" data-preset="${esc(p.id)}" data-in-place="${p.in_place ? 1 : 0}" data-speed="${pace(p)}" aria-pressed="${i === 0}" ${have.has(p.id) ? 'data-tip="Already made: making it again replaces it"' : ''}>${esc(p.label)}${have.has(p.id) ? ' ✓' : ''}</button>`).join('')}</div>
+  const madeList = asset.clips.length
+    ? `<div class="made-moves"><span class="meta">Added (${asset.clips.length}):</span> ${asset.clips.map((c) => `<span class="made-pill">${esc(c.name.replace(/_/g, ' '))}</span>`).join('')}</div>`
+    : '';
+  return `${madeList}<label class="field">Choose a move to add<select data-k="move">${presets.map((p) => `<option value="${esc(p.id)}" data-preset="${esc(p.id)}" data-in-place="${p.in_place ? 1 : 0}" data-speed="${pace(p)}">${esc(p.label)}${have.has(p.id) ? ' ✓ (replaces existing)' : ''}</option>`).join('')}</select></label>
     <details class="adv"><summary>Advanced</summary>
       <label class="field">Speed <output data-o="speed">${pace(presets[0]).toFixed(2)}×</output><input type="range" data-k="speed" min="0.5" max="2" step="0.05" value="${pace(presets[0])}"></label>
       <label class="field" data-tip="Bulky characters (armour, big shoulders) can hide their hands in their hips. This moves hanging arms outward a little; raised arms are left alone.">Arms away from body <output data-o="spread">0°</output><input type="range" data-k="spread" min="0" max="25" step="1" value="0"></label>
@@ -318,24 +327,37 @@ function movePicker(asset, ctx, cta) {
 export function wireStep(card, stepId, asset, ctx) {
   const k = (key) => card.querySelector(`[data-k="${key}"]`);
   const placed = k('inplace');
-  card.querySelectorAll('[data-preset]').forEach((chip) => chip.onclick = () => {
-    card.querySelectorAll('[data-preset]').forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
-    if (placed) placed.checked = chip.dataset.inPlace === '1';   // each move brings its own default
-    const s = k('speed');                                         // ...and its own speed
-    if (s && chip.dataset.speed) {
-      s.value = chip.dataset.speed;
-      card.querySelector('[data-o="speed"]').textContent = `${Number(s.value).toFixed(2)}×`;
-    }
-  });
+  const moveSelect = k('move');
+  if (moveSelect) {
+    moveSelect.onchange = () => {
+      const opt = moveSelect.selectedOptions?.[0];
+      if (placed && opt) placed.checked = opt.dataset.inPlace === '1';
+      const s = k('speed');
+      if (s && opt?.dataset.speed) {
+        s.value = opt.dataset.speed;
+        card.querySelector('[data-o="speed"]').textContent = `${Number(s.value).toFixed(2)}×`;
+      }
+    };
+  }
   const speed = k('speed'), spread = k('spread'), engine = k('engine');
   if (speed) speed.oninput = () => { card.querySelector('[data-o="speed"]').textContent = `${Number(speed.value).toFixed(2)}×`; };
   if (spread) spread.oninput = () => { card.querySelector('[data-o="spread"]').textContent = `${spread.value}°`; };
   const faces = k('faces');
-  if (faces) faces.onchange = () => {
+  const syncDetailCards = () => {
+    if (!faces) return;
+    card.querySelectorAll('[data-detail-card]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.detailCard === faces.value));
+    });
     card.querySelector('[data-custom]').hidden = faces.value !== 'custom';
     card.querySelector('[data-full]').hidden = faces.value !== 'full';
     card.querySelector('[data-hero-hint]').hidden = faces.value !== 'hero';
   };
+  if (faces) {
+    faces.onchange = syncDetailCards;
+    card.querySelectorAll('[data-detail-card]').forEach((btn) => {
+      btn.onclick = () => { faces.value = btn.dataset.detailCard; syncDetailCards(); };
+    });
+  }
   if (engine) engine.onchange = () => { card.querySelector('[data-k="licence"]').textContent = ctx.engines.find((e) => e.id === engine.value)?.license || ''; };
 
   card.querySelectorAll('[data-run]').forEach((button) => button.onclick = async () => {
@@ -345,7 +367,7 @@ export function wireStep(card, stepId, asset, ctx) {
       upright: k('upright')?.checked,
       detail: finishDetailSettings(faces?.value, k('customFaces')?.value), photo: !!k('photo')?.checked, edgeFade: k('edgefade')?.checked !== false, nudge: k('nudge')?.checked !== false, texture: Number(k('texture')?.value), surface: k('surface')?.value || 'keep', cleanup: k('cleanup')?.value || 'auto',
       height: k('height')?.value ? Number(k('height').value) : null,
-      preset: card.querySelector('[data-preset][aria-pressed="true"]')?.dataset.preset,
+      preset: moveSelect?.value || card.querySelector('[data-preset][aria-pressed="true"]')?.dataset.preset,
       speed: Number(speed?.value || 1), spread: Number(spread?.value || 0), inPlace: !!placed?.checked,
       rigSource: k('rigsource')?.value || 'finished',
       boneNames: k('bonenames')?.value || 'numbered',

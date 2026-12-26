@@ -2353,6 +2353,23 @@ def test_stage_banner_flows_inside_hud_without_overlapping_title():
     assert "position: absolute" not in banner_rule
 
 
+@needs_node
 def test_clicking_previously_opened_asset_from_library_reopens_workspace():
+    out = _run("views.js", """
+      const a = { id: 'a' }, b = { id: 'b' };
+      console.log(JSON.stringify({
+        reopenFromLibrary: m.shouldOpenFromLibrary(a, { current: a, viewingMaking: false, activeView: 'library' }),
+        sameInWorkspace: m.shouldOpenFromLibrary(a, { current: a, viewingMaking: false, activeView: 'workspace' }),
+        otherInWorkspace: m.shouldOpenFromLibrary(b, { current: a, viewingMaking: false, activeView: 'workspace' }),
+        fromMaking: m.shouldOpenFromLibrary(a, { current: a, viewingMaking: true, activeView: 'workspace' }),
+      }));""")
+    assert out == {
+        "reopenFromLibrary": True,
+        "sameInWorkspace": False,
+        "otherInWorkspace": True,
+        "fromMaking": True,
+    }
     app = (REPO / "viewer" / "studio" / "app.js").read_text(encoding="utf-8")
-    assert "if (asset && (asset !== current || viewingMaking || viewMode !== 'workspace')) show(asset);" in app
+    assert "let activeView =" in app
+    assert "viewMode" not in app
+    assert "if (shouldOpenFromLibrary(asset, { current, viewingMaking, activeView })) show(asset);" in app

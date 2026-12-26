@@ -20,7 +20,7 @@ import { modelChoices, activeChoice } from './model-switch.js';
 import { thumbFile, createThumbCache, createThumbQueue } from './model-thumbs.js';
 import { createThumbnailRenderer } from './model-thumb-renderer.js';
 import { printExportLines, runPrintExport, fetchUltraDetailStatus, startUltraDetail, startUltraBake, startUltraVertexPaint, pollUltraDetail, renderUltraDetailHint, renderUltraDetailBadge } from './ultra_detail.js';
-import { parseRoute, routeHash, libraryCardMeta, journeySteps, defaultActiveStep, journeyNextHint, familyVersionPills } from './views.js';
+import { parseRoute, routeHash, libraryCardMeta, journeySteps, defaultActiveStep, journeyNextHint, familyVersionPills, shouldOpenFromLibrary } from './views.js';
 import { overlayOpacity, sourcePictures, compareTargets, wipePercent } from './compare.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1233,7 +1233,7 @@ $('assetList').addEventListener('click', (event) => {
   if (button.dataset.making != null) { showMaking(); return; }
   const asset = assets.find((a) => a.id === button.dataset.id);
   if (asset?.picture && createHandle?.canUseLibraryPicture()) { useLibraryPicture(asset); return; }
-  if (asset && (asset !== current || viewingMaking || viewMode !== 'workspace')) show(asset);
+  if (shouldOpenFromLibrary(asset, { current, viewingMaking, activeView })) show(asset);
 });
 
 $('search').addEventListener('input', (event) => { query = event.target.value; limit = 30; renderLibrary(); });

@@ -121,6 +121,11 @@ export function routeHash(view, assetId = null) {
   return '#library';
 }
 
+/** Whether clicking an asset card in the Library should open its workspace. */
+export function shouldOpenFromLibrary(asset, { current = null, viewingMaking = false, activeView = 'library' } = {}) {
+  return Boolean(asset && (asset !== current || viewingMaking || activeView !== 'workspace'));
+}
+
 /** Plain-language badge, tone and metadata for a Library grid card. */
 export function libraryCardMeta(asset) {
   const core = journeySteps(asset).filter((s) => !s.optional);

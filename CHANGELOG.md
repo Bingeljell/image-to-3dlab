@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Studio: full-page Library card grid and hash navigation** (`viewer/studio.html`, `viewer/studio/views.js`, `viewer/studio/app.js`, `viewer/studio/studio.css`): moves the Library out of the narrow sidebar into a full-page responsive card grid with `Library` / `Create` top navigation and `#library` / `#create` / `#asset=<id>` routing.
 
 ### Fixed
+- **Studio: fix `activeView` reference when reopening the last-viewed asset from the Library** (`viewer/studio/app.js`, `viewer/studio/views.js`): uses `activeView` (replacing undefined `viewMode`) via `shouldOpenFromLibrary` so clicking the card you just returned from reopens cleanly without a `ReferenceError`.
 - **Studio: allow reopening the last-viewed asset from the Library** (`viewer/studio/app.js`): clicking the card for the asset you just returned from now reopens its workspace instead of being ignored while `viewMode !== 'workspace'`.
 - **Studio: align Library card step count and pips with 6-step workspace** (`viewer/studio/views.js`, `viewer/studio/app.js`): derives Library card step counts and progress pips from `journeySteps` so Library cards (`X of 6 steps`) match the workspace journey rail (`Step X of 6`).
 - **TRELLIS.2 Mac split mode: enforce cut-out check and write provenance sidecar** (`scripts/trellis_space_generate.py`): validates transparent cut-out input and writes `<out>.provenance.json` via `_write_records` in both `--shape-only` and `--paint-from` modes.

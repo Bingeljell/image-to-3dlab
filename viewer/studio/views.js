@@ -82,6 +82,7 @@ export function defaultActiveStep(asset) {
 /** Next actionable step after the current asset state, or null when finished. */
 export function journeyNextHint(asset) {
   if (!asset) return '';
+  if (asset.shape_only && !asset.finished) return 'Next: Paint';
   const nxt = nextStep(asset);
   if (!nxt) return 'Ready to export';
   const label = nxt.id === 'finished' && asset.kind === 'prop set' ? 'Split props' : nxt.label;

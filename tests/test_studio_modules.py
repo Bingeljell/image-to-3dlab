@@ -2373,3 +2373,29 @@ def test_clicking_previously_opened_asset_from_library_reopens_workspace():
     assert "let activeView =" in app
     assert "viewMode" not in app
     assert "if (shouldOpenFromLibrary(asset, { current, viewingMaking, activeView })) show(asset);" in app
+
+
+@needs_node
+def test_grey_shape_gates_finish_until_painted():
+    views_url = (REPO / "viewer" / "studio" / "views.js").as_uri()
+    out = _run("steps.js", f"""
+      const views = await import({json.dumps(views_url)});
+      const grey = {{ id: 'g', kind: 'character', picture: 'p.png', model: 'g__pixal3d__.glb', shape_only: true, shape_cache: 'g.shape.bin', finished: null, rigged: null, clips: [], props: [] }};
+      const body = m.stepBody('finished', grey, {{ engines: [], presets: [] }});
+      const steps = views.journeySteps(grey);
+      const fin = steps.find((s) => s.id === 'finished');
+      const paint = steps.find((s) => s.id === 'paint');
+      console.log(JSON.stringify({{
+        hasRunBtn: body.includes('data-run="finished"'),
+        mentionsPaint: body.includes('Paint'),
+        finState: fin.state,
+        paintState: paint.state,
+        nextHint: views.journeyNextHint(grey),
+      }}));""")
+    assert out == {
+        "hasRunBtn": False,
+        "mentionsPaint": True,
+        "finState": "later",
+        "paintState": "now",
+        "nextHint": "Next: Paint",
+    }

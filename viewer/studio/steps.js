@@ -83,6 +83,9 @@ export function stepBody(stepId, asset, ctx) {
       <button class="primary" data-run="finished">Split into props</button>`;
   }
   if (stepId === 'finished') {
+    if (asset.shape_only && !asset.finished) {
+      return '<p class="hint">This is a grey shape with no paint yet. Run <b>Paint</b> first to texture it, then come back here to finish it for games.</p>';
+    }
     const hero = heroCard(asset);
     const photo = asset.picture
       ? '<label class="check"><input type="checkbox" data-k="photo" checked><span>Pixel Match <span class="hint">keeps your picture\'s sharp details on the model</span></span></label>'

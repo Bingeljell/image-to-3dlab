@@ -2206,6 +2206,7 @@ def test_ultra_detail_panel_lives_in_step_slot_not_export_card():
     slot = html.split('id="stepUltraSlot"')[1].split('id="stepNextRow"')[0]
     file_card = html.split('id="fileCard"')[1].split('</section>')[0]
     assert 'id="ultraDetailPanel"' in slot
+    assert 'id="ultraSculptRow"' in slot and 'id="ultraBakeRow"' in slot
     assert 'id="ultraDetailPanel"' not in file_card
 
 

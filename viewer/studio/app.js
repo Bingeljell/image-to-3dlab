@@ -779,8 +779,12 @@ async function showModelInfo(file) {
   actions.dataset.image = current?.picture || '';
   actions.dataset.sourceModel = current?.model || '';
   const hasUltra = Boolean(current?.ultradetail_best || current?.ultradetail_fast);
-  $('ultraBakeRow').hidden = !hasUltra;
-  const showUltraForStep = Boolean(current?.picture) && (activeStep === 'model' || (activeStep === 'paint' && hasUltra) || Boolean(activeUltraDetailJob));
+  const onShapeStep = activeStep === 'model';
+  const onPaintStep = activeStep === 'paint';
+  const showUltraForStep = Boolean(current?.picture) && (onShapeStep || (onPaintStep && hasUltra) || Boolean(activeUltraDetailJob));
+  $('ultraSculptRow').hidden = onPaintStep && !activeUltraDetailJob;
+  $('ultraBakeRow').hidden = !hasUltra || onShapeStep;
+  $('ultraDetailTitle').textContent = onPaintStep ? 'Paint Ultra sculpt' : 'Ultra detail sculpt';
   if (showUltraForStep) {
     $('ultraDetailPanel').hidden = false;
     if (activeUltraDetailJob) $('ultraDetailPanel').open = true;

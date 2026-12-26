@@ -148,6 +148,7 @@ body.is-create .journey, body.is-create .side { display: none; }
 .made-pill { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line-hi); background: var(--raise); font-size: 12px; color: var(--bone); }
 .step-ultra-slot { padding: 0 14px 10px; }
 .step-ultra-slot .ultra-detail-panel { margin-top: 0; }
+.ultra-sculpt-row { display: grid; gap: 8px; }
 .step-next-row { padding: 4px 14px 14px; }
 .step-next-row .primary { width: 100%; }
 

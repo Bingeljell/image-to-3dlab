@@ -146,16 +146,18 @@
       <ol class="steps focused-step" id="steps"></ol>
       <div class="step-ultra-slot" id="stepUltraSlot">
         <details class="ultra-detail-panel" id="ultraDetailPanel" hidden>
-          <summary><span>Ultra detail</span><span class="ultra-badge" id="ultraDetailBadge"></span></summary>
+          <summary><span id="ultraDetailTitle">Ultra detail</span><span class="ultra-badge" id="ultraDetailBadge"></span></summary>
           <div class="ultra-detail-body">
             <p class="hint" id="ultraDetailHint"></p>
-            <select id="ultraDetailMode" aria-label="Ultra detail mode">
-              <option value="best" selected>Best (front &amp; back, ~4–8 min Mac)</option>
-              <option value="fast">Fast (quick preview, ~1 min Mac)</option>
-            </select>
-            <div class="ultra-detail-actions">
-              <button class="ultra-detail-btn" id="ultraDetailBtn">Run Ultra detail</button>
-              <button class="ghost small" id="ultraDetailCancelBtn" hidden>Cancel</button>
+            <div class="ultra-sculpt-row" id="ultraSculptRow">
+              <select id="ultraDetailMode" aria-label="Ultra detail mode">
+                <option value="best" selected>Best (front &amp; back, ~4–8 min Mac)</option>
+                <option value="fast">Fast (quick preview, ~1 min Mac)</option>
+              </select>
+              <div class="ultra-detail-actions">
+                <button class="ultra-detail-btn" id="ultraDetailBtn">Run Ultra detail</button>
+                <button class="ghost small" id="ultraDetailCancelBtn" hidden>Cancel</button>
+              </div>
             </div>
             <div class="ultra-bake-row" id="ultraBakeRow" hidden>
               <div class="ultra-paint-opt">

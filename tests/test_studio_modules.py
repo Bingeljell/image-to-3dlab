@@ -2261,3 +2261,9 @@ def test_create_library_picture_choices_deduplicates_and_skips_hidden():
       ];
       console.log(JSON.stringify(m.libraryPictureChoices(items).map(x => x.id)));""")
     assert out == ["1", "5"]
+
+
+def test_exiting_compare_restores_active_model():
+    app = (REPO / "viewer" / "studio" / "app.js").read_text(encoding="utf-8")
+    assert "function stopCompare({ restore = false } = {})" in app
+    assert "$('compareClose').addEventListener('click', () => stopCompare({ restore: true }))" in app

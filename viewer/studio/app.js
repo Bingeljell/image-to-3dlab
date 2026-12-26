@@ -591,7 +591,7 @@ function renderModelSwitch(asset) {
     button.addEventListener('click', () => { stopCompare(); showStep(asset, button.dataset.modelStep); });
   });
   host.querySelector('[data-compare-toggle]')?.addEventListener('click', () => {
-    if (comparing) stopCompare(); else startCompare(asset);
+    if (comparing) stopCompare({ restore: true }); else startCompare(asset);
   });
 }
 
@@ -606,13 +606,18 @@ function setWipe(pct) {
   $('wipeLine').setAttribute('aria-valuenow', String(currentWipe));
 }
 
-function stopCompare() {
+function stopCompare({ restore = false } = {}) {
   if (!comparing) return;
   comparing = false;
   $('compareStage').hidden = true;
   $('wipeLayer').hidden = true;
   $('compareBar').hidden = true;
   compareViewer?.showEmpty('');
+  if (restore && current) {
+    if (activeStep) selectWorkspaceStep(activeStep);
+    else show(current, { keepCamera: true, keepStep: true });
+    return;
+  }
   if (current) renderModelSwitch(current);
 }
 
@@ -656,7 +661,7 @@ function startCompare(asset) {
 
 $('compareLeft').addEventListener('change', loadComparePair);
 $('compareRight').addEventListener('change', loadComparePair);
-$('compareClose').addEventListener('click', stopCompare);
+$('compareClose').addEventListener('click', () => stopCompare({ restore: true }));
 $('wipeLine').addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
   const stage = $('stage');
@@ -668,7 +673,7 @@ $('wipeLine').addEventListener('pointerdown', (event) => {
 $('wipeLine').addEventListener('keydown', (event) => {
   if (event.key === 'ArrowLeft') { event.preventDefault(); setWipe(currentWipe - 5); }
   if (event.key === 'ArrowRight') { event.preventDefault(); setWipe(currentWipe + 5); }
-  if (event.key === 'Escape') stopCompare();
+  if (event.key === 'Escape') stopCompare({ restore: true });
 });
 
 /** Show one step's own model. The file the asset opens on goes through show(), so a rigged

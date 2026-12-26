@@ -2306,3 +2306,24 @@ def test_model_step_surfaces_engine_picker_and_setup_link():
         setupLink: html.includes('./setup.html'),
       }}));""")
     assert out == {"directSelect": True, "setupLink": True}
+
+
+@needs_node
+def test_build_model_form_sends_back_image_only_for_pixal3d():
+    out = _run("steps.js", """
+      globalThis.fetch = async (u) => ({ ok: true, blob: async () => new Blob([u], { type: 'image/png' }) });
+      const asset = { picture: 'images/fox/front.png', back: 'images/fox/back.png' };
+      const ctx = { url: (p) => '/files/' + p };
+      const pixShape = await m.buildModelForm(asset, ctx, 'pixal3d', { shapeOnly: true });
+      const pixPaint = await m.buildModelForm(asset, ctx, 'pixal3d', { paintFrom: 'output/fox/fox.shape.bin' });
+      const trellisShape = await m.buildModelForm(asset, ctx, 'trellis', { shapeOnly: true });
+      console.log(JSON.stringify({
+        pixShapeBack: pixShape.has('back'),
+        pixPaintBack: pixPaint.has('back'),
+        trellisBack: trellisShape.has('back'),
+        pixPaintSettings: JSON.parse(pixPaint.get('settings')),
+      }));""")
+    assert out["pixShapeBack"] is True
+    assert out["pixPaintBack"] is True
+    assert out["trellisBack"] is False
+    assert out["pixPaintSettings"]["paint_from"] == "output/fox/fox.shape.bin"

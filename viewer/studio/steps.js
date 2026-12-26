@@ -478,13 +478,21 @@ export function chainPlan(stepId, asset, settings) {
   return null;
 }
 
-async function startModel(asset, ctx, backend, { shapeOnly = false, paintFrom = null } = {}) {
+export async function buildModelForm(asset, ctx, backend, { shapeOnly = false, paintFrom = null } = {}) {
   const form = new FormData();
   form.append('image', await fileFrom(ctx.url(asset.picture), fileName(asset.picture)));
+  if (asset.back && backend === 'pixal3d') {
+    form.append('back', await fileFrom(ctx.url(asset.back), fileName(asset.back)));
+  }
   const settings = { backend, seed: freshSeed() };
   if (shapeOnly) settings.shape_only = true;
   if (paintFrom) settings.paint_from = paintFrom;
   form.append('settings', JSON.stringify(settings));
+  return form;
+}
+
+async function startModel(asset, ctx, backend, opts = {}) {
+  const form = await buildModelForm(asset, ctx, backend, opts);
   return { kind: 'generate', start: await postStart('/api/generate', form) };
 }
 

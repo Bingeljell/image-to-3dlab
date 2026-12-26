@@ -770,7 +770,7 @@ async function showModelInfo(file) {
   stats.hidden = !info.stats;
   const summaryBits = rows
     .filter(([label]) => label === 'Triangles' || label === 'File size')
-    .map(([label, v]) => (label === 'Triangles' ? `${v} tris` : v));
+    .map(([label, v]) => (label === 'Triangles' ? `${v} triangles` : v));
   if (summaryBits.length) $('exportSummaryText').textContent = summaryBits.join(' · ');
   $('revealBtn').hidden = !canReveal(location.hostname);
   $('fileCard').hidden = false;

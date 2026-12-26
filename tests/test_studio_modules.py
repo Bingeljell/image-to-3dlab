@@ -2208,6 +2208,7 @@ def test_ultra_detail_panel_lives_in_step_slot_not_export_card():
     assert 'id="ultraDetailPanel"' in slot
     assert 'id="ultraSculptRow"' in slot and 'id="ultraBakeRow"' in slot
     assert 'id="ultraDetailPanel"' not in file_card
+    assert "min Mac" not in html
 
 
 @needs_node

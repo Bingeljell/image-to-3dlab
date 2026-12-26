@@ -1280,6 +1280,10 @@ function openCreateSheet(prefill = null) {
 }
 
 function showLibraryView() {
+  stopCompare();
+  clearPictureOverlay();
+  $('originalInset').hidden = true;
+  $('originalToggle').setAttribute('aria-pressed', 'false');
   closeSheet($('stage'));
   setView('library', { hash: routeHash('library') });
   renderLibrary();
@@ -1601,6 +1605,10 @@ let openedUrl = null;
 
 function openFile(file) {
   if (!file) return;
+  stopCompare();
+  clearPictureOverlay();
+  $('originalInset').hidden = true;
+  $('originalToggle').setAttribute('aria-pressed', 'false');
   setView('workspace');
   closeSheet($('stage'));
   current = null;
@@ -1608,6 +1616,17 @@ function openFile(file) {
   $('progress').hidden = true;
   renderLibrary();
   $('hideBtn').hidden = true;
+  $('deleteBtn').hidden = true;
+  $('mainBtn').hidden = true;
+  $('stageBanner').hidden = true;
+  $('sourcePics').hidden = true;
+  $('stepNextRow').hidden = true;
+  $('stepWhy').hidden = true;
+  $('ultraDetailPanel').hidden = true;
+  $('journeySteps').innerHTML = '';
+  $('journeyNext').hidden = true;
+  $('stepHeading').textContent = 'Local GLB';
+  renderModelSwitch(null);
   setDownload(null);
   $('sideKind').textContent = '';
   $('vTitle').textContent = file.name;

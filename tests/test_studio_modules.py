@@ -2216,3 +2216,12 @@ def test_create_sheet_uses_full_width_without_stale_rails():
     css = (REPO / "viewer" / "studio" / "studio.css").read_text(encoding="utf-8")
     assert "body.is-create .studio { grid-template-columns: minmax(0, 1fr); }" in css
     assert "body.is-create .journey, body.is-create .side { display: none; }" in css
+
+
+def test_open_file_and_library_return_clear_compare_and_overlay_state():
+    app = (REPO / "viewer" / "studio" / "app.js").read_text(encoding="utf-8")
+    lib_fn = app.split("function showLibraryView()")[1].split("}")[0]
+    open_fn = app.split("function openFile(file)")[1].split("if (!isModelFile")[0]
+    assert "stopCompare()" in lib_fn and "clearPictureOverlay()" in lib_fn
+    assert "stopCompare()" in open_fn and "clearPictureOverlay()" in open_fn
+    assert "$('journeySteps').innerHTML = ''" in open_fn and "$('stageBanner').hidden = true" in open_fn

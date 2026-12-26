@@ -95,6 +95,15 @@
       <div class="title" id="vTitle"></div>
       <div class="meta" id="vMeta"></div>
       <div class="model-switch" id="modelSwitch" role="group" aria-label="Which model to show" hidden></div>
+      <div class="source-pics" id="sourcePics" role="group" aria-label="Source pictures" hidden>
+        <button type="button" class="source-pic tip-right" id="sourceFrontBtn" data-side="front" aria-pressed="false" data-tip="Lay the front picture over the 3D model to check proportions." hidden>
+          <img id="sourceFrontImg" alt="Front picture"><span>Front</span>
+        </button>
+        <button type="button" class="source-pic tip-right" id="sourceBackBtn" data-side="back" aria-pressed="false" data-tip="Lay the back picture over the 3D model." hidden>
+          <img id="sourceBackImg" alt="Back picture"><span>Back</span>
+        </button>
+        <button type="button" class="ghost small original-btn tip-right" id="originalToggle" aria-pressed="false" data-tip="Pin the original picture in the corner while you spin the model.">Original</button>
+      </div>
     </div>
     <div class="compare-stage" id="compareStage" aria-hidden="true" hidden></div>
     <div class="wipe-layer" id="wipeLayer" hidden>
@@ -109,15 +118,6 @@
       <span aria-hidden="true">⇄</span>
       <label>Right <select id="compareRight"></select></label>
       <button type="button" class="ghost small" id="compareClose">Done</button>
-    </div>
-    <div class="source-pics" id="sourcePics" role="group" aria-label="Source pictures" hidden>
-      <button type="button" class="source-pic" id="sourceFrontBtn" data-side="front" aria-pressed="false" data-tip-h="left" data-tip="Lay the front picture over the 3D model to check proportions." hidden>
-        <img id="sourceFrontImg" alt="Front picture"><span>Front</span>
-      </button>
-      <button type="button" class="source-pic" id="sourceBackBtn" data-side="back" aria-pressed="false" data-tip-h="left" data-tip="Lay the back picture over the 3D model." hidden>
-        <img id="sourceBackImg" alt="Back picture"><span>Back</span>
-      </button>
-      <button type="button" class="ghost small original-btn" id="originalToggle" aria-pressed="false" data-tip-h="left" data-tip="Pin the original picture in the corner while you spin the model.">Original</button>
     </div>
     <img class="picture-overlay" id="pictureOverlay" alt="" hidden>
     <div class="overlay-controls" id="overlayControls" hidden>

@@ -614,8 +614,12 @@ function stopCompare({ restore = false } = {}) {
   $('compareBar').hidden = true;
   compareViewer?.showEmpty('');
   if (restore && current) {
-    if (activeStep) selectWorkspaceStep(activeStep);
-    else show(current, { keepCamera: true, keepStep: true });
+    const file = activeStep ? stepFile(current, activeStep) : null;
+    if (activeStep && (file || activeStep === 'picture' || (activeStep === 'animated' && current.clips.length))) {
+      selectWorkspaceStep(activeStep);
+    } else {
+      show(current, { keepCamera: true, keepStep: true });
+    }
     return;
   }
   if (current) renderModelSwitch(current);

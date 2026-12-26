@@ -925,3 +925,35 @@ def test_a_pristine_tree_is_still_refused_not_patched_behind_the_users_back(tmp_
     before = pipeline.read_text()
     assert "BRIA RMBG-2.0" in gen.bria_refusal(vendor)
     assert pipeline.read_text() == before
+
+
+def test_sample_shape_only_skips_tex_and_restores_hooks():
+    tex_called = False
+
+    class FakePipeline:
+        def sample_tex_slat(self, *_a, **_k):
+            nonlocal tex_called
+            tex_called = True
+            return "tex"
+
+        def decode_latent(self, *_a, **_k):
+            return "decoded"
+
+        def run(self, image, return_latent=True, **_k):
+            tex = self.sample_tex_slat()
+            out = self.decode_latent("shape", tex, 1024)
+            return out, ("shape", tex, 1024)
+
+    pipe = FakePipeline()
+    orig_tex, orig_dec = pipe.sample_tex_slat, pipe.decode_latent
+    shape_slat, res = gen.sample_shape_only_without_decode(pipe, "img")
+    assert (shape_slat, res) == ("shape", 1024)
+    assert tex_called is False
+    assert pipe.sample_tex_slat == orig_tex and pipe.decode_latent == orig_dec
+
+
+def test_parse_args_accepts_shape_only_and_paint_from():
+    a = gen.parse_args(["in.png", "out.glb", "--shape-only"])
+    b = gen.parse_args(["in.png", "out.glb", "--paint-from", "s_shape.pt"])
+    assert a.shape_only is True and a.paint_from is None
+    assert b.shape_only is False and b.paint_from == Path("s_shape.pt")

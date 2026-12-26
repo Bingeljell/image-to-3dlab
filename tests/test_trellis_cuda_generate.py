@@ -227,3 +227,12 @@ def test_load_pipeline_on_amd_refuses_unpatched_attention_before_torch(tmp_path,
     monkeypatch.setitem(sys.modules, "torch", None)
     with pytest.raises(SystemExit, match="patch_trellis_rocm.py"):
         gen.load_pipeline(_vendor(tmp_path), gen.trellis_route.ROCM)
+
+
+def test_cuda_parse_args_accepts_shape_only_and_paint_from():
+    from pathlib import Path
+
+    a = gen.parse_args(["in.png", "out.glb", "--shape-only"])
+    b = gen.parse_args(["in.png", "out.glb", "--paint-from", "s_shape.pt"])
+    assert a.shape_only is True and a.paint_from is None
+    assert b.shape_only is False and b.paint_from == Path("s_shape.pt")

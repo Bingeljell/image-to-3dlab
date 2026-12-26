@@ -61,6 +61,20 @@ def _segment_distance(point, head, tail) -> float:
     return float(np.linalg.norm(point - (head + t * axis)))
 
 
+def point_segment_distances(points, heads, tails):
+    """Return `(N, B)` Euclidean distances from `N` 3D points to `B` bone segments."""
+    import numpy as np
+
+    axis = tails - heads
+    length2 = np.sum(axis * axis, axis=-1)
+    safe_len2 = np.where(length2 > 0, length2, 1.0)
+    diff = points[:, None, :] - heads[None, :, :]
+    proj = np.sum(diff * axis[None, :, :], axis=-1) / safe_len2[None, :]
+    t = np.where(length2[None, :] > 0, np.clip(proj, 0.0, 1.0), 0.0)
+    closest = heads[None, :, :] + t[:, :, None] * axis[None, :, :]
+    return np.linalg.norm(points[:, None, :] - closest, axis=-1)
+
+
 def nearest_bone(point, segments: dict) -> str:
     """The bone whose head-to-tail segment passes closest to `point` (numpy 3-vectors)."""
     return min(segments, key=lambda bone: _segment_distance(point, *segments[bone]))
@@ -100,27 +114,44 @@ def clean_mesh(mesh, arm, max_hops: int = MAX_HOPS) -> int:  # pragma: no cover 
 
     parents = {b.name: (b.parent.name if b.parent else None) for b in arm.data.bones}
     hops = tree_hops(parents)
-    to_arm = arm.matrix_world.inverted() @ mesh.matrix_world
-    segments = {b.name: (np.array(b.head_local), np.array(b.tail_local)) for b in arm.data.bones}
-    ends = np.array([e for pair in segments.values() for e in pair])
+    to_arm = np.array(arm.matrix_world.inverted() @ mesh.matrix_world, dtype=np.float64)
+    bone_names = [b.name for b in arm.data.bones]
+    heads = np.array([tuple(b.head_local) for b in arm.data.bones], dtype=np.float64)
+    tails = np.array([tuple(b.tail_local) for b in arm.data.bones], dtype=np.float64)
+    ends = np.vstack([heads, tails])
     slack = CLOSE_SHARE * float(np.ptp(ends, axis=0).max())
     names = {g.index: g.name for g in mesh.vertex_groups}
+    verts = mesh.data.vertices
+    n_verts = len(verts)
+    coords = np.empty(n_verts * 3, dtype=np.float64)
+    verts.foreach_get("co", coords)
+    points = coords.reshape(n_verts, 3) @ to_arm[:3, :3].T + to_arm[:3, 3]
     changed = 0
-    for vertex in mesh.data.vertices:
-        weights = {names[g.group]: g.weight for g in vertex.groups
-                   if g.weight > 0 and names[g.group] in parents}
-        point = np.array(to_arm @ vertex.co)
-        anchor = nearest_bone(point, segments)
-        cleaned = prune_weights(weights, hops, anchor, max_hops, close_bones(point, segments, slack))
-        if cleaned is weights:
-            continue
-        changed += 1
-        for bone in weights.keys() | cleaned.keys():
-            group = mesh.vertex_groups.get(bone) or mesh.vertex_groups.new(name=bone)
-            if bone in cleaned:
-                group.add([vertex.index], cleaned[bone], "REPLACE")
-            else:
-                group.remove([vertex.index])
+    chunk = 16384
+    for start in range(0, n_verts, chunk):
+        stop = min(start + chunk, n_verts)
+        dists = point_segment_distances(points[start:stop], heads, tails)
+        nearest_idx = np.argmin(dists, axis=1)
+        nearest_dist = dists[np.arange(stop - start), nearest_idx]
+        close_mask = dists <= (nearest_dist[:, None] + slack)
+        for offset in range(stop - start):
+            vertex = verts[start + offset]
+            weights = {names[g.group]: g.weight for g in vertex.groups
+                       if g.weight > 0 and names[g.group] in parents}
+            if not weights:
+                continue
+            anchor = bone_names[int(nearest_idx[offset])]
+            close = {bone_names[i] for i in np.flatnonzero(close_mask[offset])}
+            cleaned = prune_weights(weights, hops, anchor, max_hops, close)
+            if cleaned is weights:
+                continue
+            changed += 1
+            for bone in weights.keys() | cleaned.keys():
+                group = mesh.vertex_groups.get(bone) or mesh.vertex_groups.new(name=bone)
+                if bone in cleaned:
+                    group.add([vertex.index], cleaned[bone], "REPLACE")
+                else:
+                    group.remove([vertex.index])
     return changed
 
 

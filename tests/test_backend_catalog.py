@@ -494,6 +494,23 @@ def test_every_gated_repo_is_one_the_sign_in_check_asks_about():
     assert bc.BY_ID["trellis"].describe(bc.APPLE)["gated_repo"] == gated["trellis"]
 
 
+def test_ultra_detail_without_scikit_image_is_not_ready(tmp_path, monkeypatch):
+    # v0.8.0's setup left scikit-image out, so sculpts failed while the card said "ready"
+    # and offered no button. The setup that adds it has to stay on offer.
+    ultra = bc.BY_ID["ultra-detail"]
+    python, package = (tmp_path / p.relative_to(bc.REPO) for p in ultra.probes_for(bc.APPLE))
+    assert package.name == "skimage"
+    monkeypatch.setattr(type(ultra), "probes_for", lambda self, host=None: (python, package))
+    python.parent.mkdir(parents=True)
+    python.write_text("")
+    before = ultra.describe(bc.APPLE)
+    assert not before["build_present"]
+    assert before["action"] == "build"
+    assert "skimage" in before["build_hint"]
+    package.mkdir(parents=True)
+    assert ultra.describe(bc.APPLE)["build_present"]
+
+
 def test_pixal3d_setup_counts_the_background_remover_it_now_installs():
     sources = [w.source for w in bc.BY_ID["pixal3d"].weights]
     assert bc._matte.LEAN_URL in sources

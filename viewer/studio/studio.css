@@ -113,6 +113,20 @@ body.is-create .journey { display: none; }
 .original-inset-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--ash); cursor: move; user-select: none; }
 .original-inset-body { padding: 8px; background: #120e0c; display: grid; place-items: center; }
 .original-inset-body img { width: 100%; max-height: 220px; object-fit: contain; display: block; border-radius: 6px; }
+
+/* Compare: live 3D split-screen drag wipe */
+.compare-stage { position: absolute; inset: 0; z-index: 3; pointer-events: none; clip-path: inset(0 0 0 var(--wipe, 50%)); }
+.compare-stage .sv-pane .stats { display: none; }
+.wipe-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.wipe-line { position: absolute; top: 0; bottom: 0; left: var(--wipe, 50%); width: 2px; background: var(--ember); transform: translateX(-50%); pointer-events: auto; cursor: ew-resize; touch-action: none; }
+.wipe-knob { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 38px; height: 38px; border-radius: 50%; background: var(--ember); color: #1a0b02; font-weight: 700; font-size: 16px; display: grid; place-items: center; box-shadow: 0 4px 16px rgb(0 0 0 / .55); }
+.wipe-tag { position: absolute; top: 82px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-hi); background: rgb(20 16 14 / .88); color: var(--bone); font: 600 11px/1.2 var(--f-num); letter-spacing: .06em; text-transform: uppercase; }
+.wipe-tag-left { left: 16px; }
+.wipe-tag-right { right: 16px; }
+.compare-bar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 9; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--ember); background: rgb(23 18 15 / .94); backdrop-filter: blur(8px); font-size: 13px; }
+.compare-bar label { display: inline-flex; align-items: center; gap: 6px; color: var(--ash); }
+.compare-bar select { background: var(--raise); color: var(--bone); border: 1px solid var(--line-hi); border-radius: 7px; padding: 4px 8px; font-size: 12.5px; }
+.chip.compare-trigger { border-color: var(--ember); color: var(--flame); }
 .side { background: var(--panel); display: flex; flex-direction: column; border-left: 1px solid var(--line); }
 .scroll { overflow-y: auto; min-height: 0; flex: 1; }
 .step-why { margin: 0; padding: 12px 16px 4px; font-size: 13px; color: var(--ash); line-height: 1.45; }

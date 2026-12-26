@@ -21,7 +21,7 @@ import { thumbFile, createThumbCache, createThumbQueue } from './model-thumbs.js
 import { createThumbnailRenderer } from './model-thumb-renderer.js';
 import { printExportLines, runPrintExport, fetchUltraDetailStatus, startUltraDetail, startUltraBake, startUltraVertexPaint, pollUltraDetail, renderUltraDetailHint, renderUltraDetailBadge } from './ultra_detail.js';
 import { parseRoute, routeHash, libraryCardMeta, journeySteps, defaultActiveStep, journeyNextHint } from './views.js';
-import { overlayOpacity, sourcePictures } from './compare.js';
+import { overlayOpacity, sourcePictures, compareTargets, wipePercent } from './compare.js';
 
 const $ = (id) => document.getElementById(id);
 const LOGO = './studio/mark.svg';
@@ -101,7 +101,7 @@ let viewingStep = null;       // a step id when the viewer shows that step's own
 let viewingSkin = null;       // a skin id when the viewer shows one of the model's skins
 const openFamilies = new Set();  // families whose versions are listed under their row
 
-const viewer = createStudioViewer({ stage: $('stage'), logoUrl: LOGO, onClipChange: (clip) => setDownload(clip.file), fixSession: {
+const viewer = createStudioViewer({ stage: $('stage'), logoUrl: LOGO, onClipChange: (clip) => setDownload(clip.file), onCameraChange: (state) => { if (comparing) compareViewer?.syncCamera(state); }, fixSession: {
   // only a finished model on screen (not a rigged one, a move or the raw model)
   canFix: () => canFixShown(current, { step: viewingStep, pictures: viewingPictures }),
   blockedNote: () => fixBlockedNote(current),
@@ -492,18 +492,105 @@ function stepLink(asset, stepId) {
   return file ? `${view} · <a class="step-dl" href="${escape(url(file))}" download="${escape(fileName(file))}">Download GLB</a>` : '';
 }
 
-/** The chips above the model: every version of it this asset has. */
+/** The chips above the model: every version of it this asset has, plus Compare when 2+ models exist. */
 function renderModelSwitch(asset) {
   const host = $('modelSwitch');
-  const choices = modelChoices(asset);
-  host.hidden = choices.length < 2;   // a single file needs no switcher
+  const choices = asset ? modelChoices(asset) : [];
+  const family = asset ? assets.filter((a) => (a.family || a.id) === (asset.family || asset.id)) : [];
+  const targets = asset ? compareTargets(asset, family) : [];
+  host.hidden = choices.length < 2 && targets.length < 2;
   if (host.hidden) { host.innerHTML = ''; return; }
   const active = activeChoice(choices, { step: viewingStep, latest: viewingPictures ? null : displayModel(asset) });
-  host.innerHTML = choices.map((choice) => `<button type="button" class="chip" data-model-step="${escape(choice.step)}" aria-pressed="${choice.step === active}">${escape(choice.label)}</button>`).join('');
+  const pills = choices.length >= 2
+    ? choices.map((choice) => `<button type="button" class="chip" data-model-step="${escape(choice.step)}" aria-pressed="${choice.step === active}">${escape(choice.label)}</button>`).join('')
+    : '';
+  const compareBtn = targets.length >= 2 && !viewingPictures && !viewingMaking
+    ? `<button type="button" class="chip compare-trigger" data-compare-toggle aria-pressed="${comparing}">⇄ Compare</button>`
+    : '';
+  host.innerHTML = pills + compareBtn;
   host.querySelectorAll('[data-model-step]').forEach((button) => {
-    button.addEventListener('click', () => showStep(asset, button.dataset.modelStep));
+    button.addEventListener('click', () => { stopCompare(); showStep(asset, button.dataset.modelStep); });
+  });
+  host.querySelector('[data-compare-toggle]')?.addEventListener('click', () => {
+    if (comparing) stopCompare(); else startCompare(asset);
   });
 }
+
+let comparing = false;
+let compareViewer = null;
+let compareList = [];
+let currentWipe = 50;
+
+function setWipe(pct) {
+  currentWipe = wipePercent(pct);
+  $('stage').style.setProperty('--wipe', `${currentWipe}%`);
+  $('wipeLine').setAttribute('aria-valuenow', String(currentWipe));
+}
+
+function stopCompare() {
+  if (!comparing) return;
+  comparing = false;
+  $('compareStage').hidden = true;
+  $('wipeLayer').hidden = true;
+  $('compareBar').hidden = true;
+  compareViewer?.showEmpty('');
+  if (current) renderModelSwitch(current);
+}
+
+function loadComparePair() {
+  if (!comparing || !compareList.length) return;
+  const left = compareList.find((t) => t.id === $('compareLeft').value) || compareList[0];
+  const right = compareList.find((t) => t.id === $('compareRight').value) || compareList[1] || left;
+  $('wipeLeftTag').textContent = left.label;
+  $('wipeRightTag').textContent = right.label;
+  const cam = viewer.getCameraState();
+  viewer.setClips([]);
+  viewer.load(url(left.file), { label: left.label, keepCamera: Boolean(cam) });
+  if (!compareViewer) {
+    compareViewer = createStudioViewer({ stage: $('compareStage'), logoUrl: LOGO, interactive: false });
+  }
+  compareViewer.load(url(right.file), { label: right.label });
+  requestAnimationFrame(() => {
+    window.dispatchEvent(new Event('resize'));
+    const state = viewer.getCameraState();
+    if (state) compareViewer.syncCamera(state);
+  });
+}
+
+function startCompare(asset) {
+  const family = assets.filter((a) => (a.family || a.id) === (asset.family || asset.id));
+  compareList = compareTargets(asset, family);
+  if (compareList.length < 2) return;
+  comparing = true;
+  const opts = compareList.map((t) => `<option value="${escape(t.id)}">${escape(t.label)}</option>`).join('');
+  $('compareLeft').innerHTML = opts;
+  $('compareRight').innerHTML = opts;
+  $('compareLeft').value = compareList[0].id;
+  $('compareRight').value = compareList[compareList.length - 1].id;
+  $('compareStage').hidden = false;
+  $('wipeLayer').hidden = false;
+  $('compareBar').hidden = false;
+  setWipe(50);
+  renderModelSwitch(asset);
+  loadComparePair();
+}
+
+$('compareLeft').addEventListener('change', loadComparePair);
+$('compareRight').addEventListener('change', loadComparePair);
+$('compareClose').addEventListener('click', stopCompare);
+$('wipeLine').addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  const stage = $('stage');
+  trackPointer($('wipeLine'), event, (e) => {
+    const rect = stage.getBoundingClientRect();
+    if (rect.width > 0) setWipe(((e.clientX - rect.left) / rect.width) * 100);
+  });
+});
+$('wipeLine').addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowLeft') { event.preventDefault(); setWipe(currentWipe - 5); }
+  if (event.key === 'ArrowRight') { event.preventDefault(); setWipe(currentWipe + 5); }
+  if (event.key === 'Escape') stopCompare();
+});
 
 /** Show one step's own model. The file the asset opens on goes through show(), so a rigged
  *  character keeps its moves. Switching pills on the same asset keeps the camera orbit. */
@@ -868,6 +955,7 @@ const ctx = {
 };
 
 function show(asset, { keepCamera = false, keepStep = false } = {}) {
+  stopCompare();
   closeSheet($('stage'));   // Create/Activity/How to use/About cover the viewer; get them out of the way
   const sameAsset = asset && asset === current;
   current = asset;

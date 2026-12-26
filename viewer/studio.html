@@ -95,6 +95,20 @@
       <div class="meta" id="vMeta"></div>
       <div class="model-switch" id="modelSwitch" role="group" aria-label="Which model to show" hidden></div>
     </div>
+    <div class="compare-stage" id="compareStage" aria-hidden="true" hidden></div>
+    <div class="wipe-layer" id="wipeLayer" hidden>
+      <span class="wipe-tag wipe-tag-left" id="wipeLeftTag"></span>
+      <span class="wipe-tag wipe-tag-right" id="wipeRightTag"></span>
+      <div class="wipe-line" id="wipeLine" role="slider" tabindex="0" aria-label="Drag to compare models" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50">
+        <span class="wipe-knob" aria-hidden="true">⇄</span>
+      </div>
+    </div>
+    <div class="compare-bar" id="compareBar" hidden>
+      <label>Left <select id="compareLeft"></select></label>
+      <span aria-hidden="true">⇄</span>
+      <label>Right <select id="compareRight"></select></label>
+      <button type="button" class="ghost small" id="compareClose">Done</button>
+    </div>
     <div class="source-pics" id="sourcePics" role="group" aria-label="Source pictures" hidden>
       <button type="button" class="source-pic" id="sourceFrontBtn" data-side="front" aria-pressed="false" data-tip="Lay the front picture over the 3D model to check proportions." hidden>
         <img id="sourceFrontImg" alt="Front picture"><span>Front</span>

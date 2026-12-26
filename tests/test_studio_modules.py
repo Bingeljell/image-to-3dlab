@@ -2198,3 +2198,9 @@ def test_compare_helpers_clamp_opacity_and_collect_source_pictures_and_targets()
     assert out["wipe"] == [5, 50, 95]
     assert out["pics"] == {"front": "images/k/k.png", "back": "images/k/k_back.png"}
     assert "3D model" in out["targets"] and "Finished" in out["targets"] and any("v2" in t for t in out["targets"])
+
+
+def test_split_screen_compare_elements_exist_in_studio_html():
+    html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
+    for elem_id in ("compareStage", "wipeLayer", "wipeLine", "compareBar", "compareLeft", "compareRight", "compareClose"):
+        assert f'id="{elem_id}"' in html, elem_id

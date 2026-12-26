@@ -269,7 +269,11 @@ export function openCreate({ stage, recipes, engines, presets, frontBack = null,
     sheet.querySelectorAll('.qs').forEach((b) => b.onclick = () => { state.want = b.dataset.w; state.have = b.dataset.h; setFile(null); state.stop = null; render(); });
     sheet.querySelectorAll('[data-lib-pic]').forEach((b) => b.onclick = () => {
       const picked = libraryPictures.find((a) => a.id === b.dataset.libPic);
-      if (picked && onPickLibraryPicture) onPickLibraryPicture(picked);
+      if (picked && onPickLibraryPicture) {
+        state.details.libpics = false;
+        b.closest('details')?.removeAttribute('open');
+        onPickLibraryPicture(picked);
+      }
     });
     q('[data-tips]')?.addEventListener('click', () => { state.tips = !state.tips; render(); });
     // the tips' "picture guide" link opens here, over Create, instead of on GitHub

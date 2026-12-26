@@ -101,12 +101,13 @@ body.is-create .journey, body.is-create .side { display: none; }
 
 /* Compare: source-picture overlay & Original corner inset */
 .source-pics { position: absolute; left: 16px; top: 112px; z-index: 6; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.source-pic { display: grid; gap: 4px; padding: 5px; border-radius: 10px; border: 1px solid var(--line-hi); background: rgb(23 18 15 / .86); backdrop-filter: blur(6px); text-align: center; }
+.source-pic { position: relative; display: grid; gap: 4px; padding: 5px; border-radius: 10px; border: 1px solid var(--line-hi); background: rgb(23 18 15 / .92); text-align: center; }
 .source-pic img { width: 54px; height: 54px; object-fit: contain; border-radius: 6px; background: #14100e; display: block; }
 .source-pic span { font-size: 11px; color: var(--ash); font-weight: 600; }
+.source-pic:hover, .source-pic:focus-visible, .original-btn:hover, .original-btn:focus-visible { z-index: 30; }
 .source-pic:hover, .source-pic[aria-pressed="true"] { border-color: var(--ember); }
 .source-pic[aria-pressed="true"] span { color: var(--flame); }
-.original-btn { background: rgb(23 18 15 / .86); backdrop-filter: blur(6px); }
+.original-btn { position: relative; background: rgb(23 18 15 / .92); }
 .original-btn[aria-pressed="true"] { border-color: var(--ember); color: var(--flame); }
 .picture-overlay { position: absolute; inset: 10% 12%; width: 76%; height: 80%; object-fit: contain; z-index: 5; pointer-events: none; opacity: .45; }
 .overlay-controls { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--ember); background: rgb(23 18 15 / .92); backdrop-filter: blur(8px); font-size: 13px; }
@@ -134,6 +135,7 @@ body.is-create .journey, body.is-create .side { display: none; }
 .scroll { overflow-y: auto; min-height: 0; flex: 1; }
 .step-why { margin: 0; padding: 12px 16px 4px; font-size: 13px; color: var(--ash); line-height: 1.45; }
 .focused-step { padding-top: 6px; }
+.focused-step .step header h3 { display: none; }
 .detail-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .detail-card { display: grid; gap: 2px; padding: 10px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--raise); text-align: left; transition: border-color .14s ease, background .14s ease; }
 .detail-card:hover { border-color: var(--line-hi); }
@@ -570,6 +572,7 @@ img.glow { animation: doorglow 2.4s ease-in-out infinite; }
 .skin-draft { display: grid; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 .skin-name { margin: 0; color: var(--bone); }
 .step.skins textarea { width: 100%; resize: vertical; background: var(--raise); color: var(--bone); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; }
+.step.skins [data-skin-new] { margin-top: 8px; width: 100%; }
 
 /* First-start notice for usage counts: a card in the corner, so the studio's layout never moves. */
 .usage-notice { position: fixed; right: 16px; bottom: 16px; z-index: 50; max-width: min(300px, calc(100vw - 32px));

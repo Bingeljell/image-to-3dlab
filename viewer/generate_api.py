@@ -1163,7 +1163,40 @@ def validate_settings(raw: Any) -> dict[str, Any]:
     if settings["sparse_attn_backend"] not in VALID_SPARSE_ATTN:
         raise ValueError("sparse_attn_backend must be one of sdpa, mlx, or mlx-fp16")
     settings["resolution"] = str(settings["resolution"])
+    _validate_shape_paint_flags(settings)
     return settings
+
+
+def _resolve_shape_cache(rel_path: str) -> Path:
+    """Resolve a client-supplied shape cache path safely inside OUTPUT_ROOT."""
+    if not isinstance(rel_path, str) or not rel_path.strip():
+        raise ValueError("paint_from must be a non-empty relative path")
+    root = OUTPUT_ROOT.resolve()
+    candidate = (root / rel_path.lstrip("/")).resolve()
+    if not candidate.is_relative_to(root):
+        raise ValueError("paint_from must stay inside output/")
+    if candidate.suffix.lower() not in {".bin", ".pt"}:
+        raise ValueError("paint_from must point to a .shape.bin or _shape.pt file")
+    if not candidate.is_file():
+        raise ValueError(f"saved shape not found: {rel_path}")
+    return candidate
+
+
+def _validate_shape_paint_flags(settings: dict[str, Any]) -> None:
+    """Validate optional `shape_only` and `paint_from` keys on split-capable engines."""
+    shape_only = bool(settings.get("shape_only", False))
+    paint_from = settings.get("paint_from")
+    if shape_only and paint_from:
+        raise ValueError("shape_only and paint_from cannot both be set")
+    if shape_only:
+        settings["shape_only"] = True
+    else:
+        settings.pop("shape_only", None)
+    if paint_from:
+        _resolve_shape_cache(str(paint_from))
+        settings["paint_from"] = str(paint_from)
+    else:
+        settings.pop("paint_from", None)
 
 
 # Mirrors the wrapper's BORDER_OPAQUE_LIMIT; see image_border_opaque_fraction.
@@ -1604,7 +1637,7 @@ def _cleanup_debug_files(job: Job) -> None:
     # <name>.shape.bin is the shape every new skin repaints.
     keep = {out, out.with_suffix(".provenance.json"), out.with_suffix(".json"),
             out.with_suffix(".svviews"), out.with_suffix(".post.bin"),
-            out.with_suffix(".shape.bin")}
+            out.with_suffix(".shape.bin"), out.with_name(out.stem + "_shape.pt")}
     for path in job.directory.iterdir():
         if path in keep:
             continue
@@ -1998,6 +2031,10 @@ def _trellis_build_args(job: Job) -> list[str]:
     if not job.debug:
         # Skip the multi-hundred-MB resume caches entirely rather than write-then-delete.
         args += ["--no-save-latents", "--no-save-decode"]
+    if job.settings.get("shape_only"):
+        args.append("--shape-only")
+    elif job.settings.get("paint_from"):
+        args += ["--paint-from", str(_resolve_shape_cache(job.settings["paint_from"]))]
     return args
 
 
@@ -2013,6 +2050,10 @@ def _trellis_cuda_build_args(job: Job) -> list[str]:
     ]
     if not job.debug:
         args.append("--no-save-latents")
+    if job.settings.get("shape_only"):
+        args.append("--shape-only")
+    elif job.settings.get("paint_from"):
+        args += ["--paint-from", str(_resolve_shape_cache(job.settings["paint_from"]))]
     return args
 
 
@@ -2499,18 +2540,24 @@ def _pixal3d_validate_settings(raw: Any) -> dict[str, Any]:
             raise ValueError('steps must be "auto" or 12') from exc
     if settings["steps"] not in PIXAL3D_STEP_CHOICES:
         raise ValueError('steps must be "auto" or 12')
+    _validate_shape_paint_flags(settings)
     return settings
 
 
 def _pixal3d_build_args(job: Job) -> list[str]:
     s = job.settings
-    return [
+    args = [
         str(job.image_path), str(job.output_path),
         "--res", str(s["res"]),
         "--seed", str(s["seed"]),
         "--fov", str(s["fov"]),
     ] + ([] if s.get("steps", "auto") == "auto" else ["--steps", str(s["steps"])]) + (
         ["--back", str(job.directory / s["back_name"])] if s.get("back_name") else [])
+    if s.get("shape_only"):
+        args.append("--shape-only")
+    elif s.get("paint_from"):
+        args += ["--reuse-shape", str(_resolve_shape_cache(s["paint_from"]))]
+    return args
 
 
 def _pixal3d_parse_line(job: Job, line: str) -> None:

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Studio generate API: `shape_only` and `paint_from` support for Pixal3D and TRELLIS.2** (`viewer/generate_api.py`): validates `shape_only` / `paint_from` safely inside `output/`, passes `--shape-only` / `--reuse-shape` / `--paint-from` to Pixal3D and TRELLIS.2 (Mac/CUDA/ROCm), and preserves `*_shape.pt` caches across cleanup.
 - **Studio API: expose `shape_only`, `shape_cache`, and per-engine `supports_split`** (`viewer/assets_api.py`, `viewer/backend_catalog.py`): lets Studio distinguish grey shape-only models from painted ones, locate `.shape.bin` / `_shape.pt` caches for Paint, and mark Pixal3D and TRELLIS.2 as split-capable engines.
 - **TRELLIS.2 `--shape-only` and `--paint-from` modes** (`scripts/trellis_space_generate.py`, `scripts/trellis_cuda_generate.py`): skips texture flow for fast grey clay geometry (`<out>_shape.pt` + grey GLB) and supports running only the texture + bake pass later from a saved shape bundle on Mac, CUDA, and ROCm.
 - **Pixal3D `--shape-only` mode** (`scripts/pixal3d_generate.py`): passes `--no-texture` to `trellis-cli` to skip texture flow and baking, writing a fast grey clay GLB alongside its `.shape.bin` cache so Paint can texture that exact shape later via `--reuse-shape`.

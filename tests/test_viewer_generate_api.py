@@ -2805,3 +2805,31 @@ def test_a_generation_whose_generator_cannot_be_stopped_says_so_in_its_log(tmp_p
         assert "cleanup warning: the generator would not stop" in list(job.log_lines)
     finally:
         kill_and_reap(job.process)
+
+
+def test_shape_only_and_paint_from_args_and_path_guard(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "OUTPUT_ROOT", tmp_path)
+    shape_bin = tmp_path / "run" / "hero.shape.bin"
+    shape_pt = tmp_path / "run" / "hero_shape.pt"
+    shape_bin.parent.mkdir(parents=True)
+    shape_bin.write_bytes(b"bin")
+    shape_pt.write_bytes(b"pt")
+
+    px_shape = api._pixal3d_validate_settings({"shape_only": True})
+    assert px_shape["shape_only"] is True
+    px_job = api.Job("0" * 32, tmp_path, tmp_path / "a.png", tmp_path / "out.glb", px_shape, "pixal3d")
+    assert "--shape-only" in api._pixal3d_build_args(px_job)
+
+    px_paint = api._pixal3d_validate_settings({"paint_from": "run/hero.shape.bin"})
+    px_paint_job = api.Job("1" * 32, tmp_path, tmp_path / "a.png", tmp_path / "out.glb", px_paint, "pixal3d")
+    assert "--reuse-shape" in api._pixal3d_build_args(px_paint_job)
+
+    tr_paint = api.validate_settings({"paint_from": "run/hero_shape.pt"})
+    tr_job = api.Job("2" * 32, tmp_path, tmp_path / "a.png", tmp_path / "out.glb", tr_paint, "trellis")
+    assert "--paint-from" in api._trellis_build_args(tr_job)
+    assert "--paint-from" in api._trellis_cuda_build_args(tr_job)
+
+    with pytest.raises(ValueError, match="cannot both"):
+        api._pixal3d_validate_settings({"shape_only": True, "paint_from": "run/hero.shape.bin"})
+    with pytest.raises(ValueError, match="inside output"):
+        api._pixal3d_validate_settings({"paint_from": "../etc/passwd.bin"})

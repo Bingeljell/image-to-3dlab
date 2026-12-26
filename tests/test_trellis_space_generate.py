@@ -997,3 +997,51 @@ def test_shape_only_and_paint_enforce_cutout_and_write_provenance(tmp_path):
     paint_fn = src.split("def generate_paint_from_shape(")[1].split("def main(")[0]
     assert "_require_cutout_rgba(" in shape_fn and "_write_records(" in shape_fn
     assert "_require_cutout_rgba(" in paint_fn and "_write_records(" in paint_fn
+
+
+def test_rebuild_grey_mesh_uses_narrow_band_dc_and_1m_target():
+    import torch
+
+    calls = []
+
+    class FakeCuMesh:
+        def init(self, v, f):
+            self.v, self.f = v, f
+            calls.append(("init", int(f.shape[0])))
+
+        def fill_holes(self, max_hole_perimeter):
+            calls.append(("fill_holes", max_hole_perimeter))
+
+        def read(self):
+            return self.v, self.f
+
+        def simplify(self, target):
+            calls.append(("simplify", target))
+
+    class FakeRemeshing:
+        @staticmethod
+        def remesh_narrow_band_dc(v, f, **kwargs):
+            calls.append(("remesh_narrow_band_dc", kwargs["resolution"], kwargs["band"], kwargs["project_back"]))
+            return v, f
+
+    class FakeCumeshMod:
+        CuMesh = FakeCuMesh
+        remeshing = FakeRemeshing
+
+        @staticmethod
+        def cuBVH(v, f):
+            calls.append(("cuBVH", int(f.shape[0])))
+            return "bvh"
+
+    verts = torch.zeros((4, 3), dtype=torch.float32)
+    faces = torch.tensor([[0, 1, 2], [1, 2, 3]], dtype=torch.int32)
+    out_v, out_f = gen.rebuild_grey_mesh(verts, faces, 1024, cumesh=FakeCumeshMod)
+    assert out_v.shape == (4, 3) and out_f.shape == (2, 3)
+    assert calls == [
+        ("init", 2),
+        ("fill_holes", gen.GREY_HOLE_PERIMETER),
+        ("cuBVH", 2),
+        ("remesh_narrow_band_dc", 1024, gen.GREY_REBUILD_BAND, 0.0),
+        ("init", 2),
+        ("simplify", gen.GREY_FACES),
+    ]

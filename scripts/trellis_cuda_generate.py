@@ -494,8 +494,11 @@ def generate_shape_only(image_path: Path, output: Path, vendor_root: Path, *, se
     decode_started = time.time()
     with torch.no_grad():
         mesh = pipeline.decode_shape_slat(shape_slat, res)[0]
-    space.export_grey_shape_glb(mesh, output)
+    grey_faces = space.export_grey_shape_glb(
+        mesh, output, resolution=int(res), target_faces=space.GREY_FACES,
+    )
     decode_seconds = time.time() - decode_started
+    print(f"Grey shape GLB: {grey_faces:,} triangles -> {output}", flush=True)
     artifacts = {
         "glb": {"path": str(output), "sha256": sha256_file(output)},
         "shape_latents": {"path": str(shape_path), "sha256": sha256_file(shape_path)},

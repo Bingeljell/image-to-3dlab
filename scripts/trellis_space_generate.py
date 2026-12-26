@@ -618,18 +618,122 @@ def sample_tex_from_shape(pipeline, image, shape_slat, res, *, seed: int,
     )
 
 
-def export_grey_shape_glb(mesh, output_path: Path) -> None:
-    """Write a decoded untextured TRELLIS shape mesh to a Y-up GLB."""
+GREY_FACES = 1_000_000
+GREY_HOLE_PERIMETER = 3e-2
+GREY_REBUILD_BAND = 1
+
+
+def rebuild_grey_mesh(vertices, faces, resolution: int, target: int = GREY_FACES, *,
+                      cumesh=None, pre_cap: int | None = None):
+    """Rebuild a decoded TRELLIS.2 shape mesh like upstream's demo (`remesh_narrow_band_dc`)
+    and simplify to `target` triangles.
+
+    Plain decimation on the raw decoded mesh cracks open seams along dual-contouring edges;
+    closing small holes and running narrow-band dual contouring first produces a sealed
+    surface that simplifies cleanly to ~1M triangles.
+    """
+    import torch
+
+    if pre_cap is not None:
+        verts_cpu = vertices.detach().cpu()
+        faces_cpu = faces.detach().cpu()
+        if int(faces_cpu.shape[0]) > pre_cap:
+            simp_verts, simp_faces = _precap_subprocess(verts_cpu, faces_cpu, pre_cap)
+            verts_cpu = simp_verts
+            faces_cpu, _ = filter_out_of_range_faces(simp_faces, verts_cpu.shape[0])
+        vertices, faces = verts_cpu, faces_cpu
+    if cumesh is None:
+        import cumesh
+    device = vertices.device
+    cm = cumesh.CuMesh()
+    cm.init(vertices, faces)
+    cm.fill_holes(max_hole_perimeter=GREY_HOLE_PERIMETER)
+    vertices, faces = cm.read()
+    surface = cumesh.cuBVH(vertices, faces)
+    cm.init(*cumesh.remeshing.remesh_narrow_band_dc(
+        vertices, faces,
+        center=torch.zeros(3, device=device),
+        scale=(resolution + 3 * GREY_REBUILD_BAND) / resolution,
+        resolution=resolution,
+        band=GREY_REBUILD_BAND,
+        project_back=0.0,
+        verbose=False,
+        bvh=surface,
+    ))
+    cm.simplify(target)
+    return cm.read()
+
+
+def orient_grey_faces(vertices, faces):
+    """Orient triangle winding consistently per connected component (outward signed volume)."""
+    import numpy as np
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import breadth_first_order, connected_components
+
+    faces = np.asarray(faces, dtype=np.int64).copy()
+    count = len(faces)
+    if count == 0:
+        return faces
+    edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    owner = np.tile(np.arange(count), 3)
+    low, high = edges.min(axis=1), edges.max(axis=1)
+    key = low * (int(edges.max()) + 1) + high
+    order = np.argsort(key, kind="stable")
+    key = key[order]
+    pair = np.flatnonzero(key[1:] == key[:-1])
+    alone = np.ones(len(pair), dtype=bool)
+    if len(pair) > 1:
+        repeat = pair[1:] == pair[:-1] + 1
+        alone[1:] &= ~repeat
+        alone[:-1] &= ~repeat
+    first, second = order[pair[alone]], order[pair[alone] + 1]
+    a, b = owner[first], owner[second]
+    disagree = (edges[first, 0] == edges[second, 0]).astype(np.int8) + 1
+    _, once = np.unique(np.minimum(a, b) * count + np.maximum(a, b), return_index=True)
+    a, b, disagree = a[once], b[once], disagree[once]
+    graph = coo_matrix(
+        (np.concatenate([disagree, disagree]), (np.concatenate([a, b]), np.concatenate([b, a]))),
+        shape=(count, count),
+    ).tocsr()
+    n_comp, comp = connected_components(graph, directed=False)
+    flip = np.zeros(count, dtype=bool)
+    for cid in range(n_comp):
+        seed = int(np.flatnonzero(comp == cid)[0])
+        nodes, pred = breadth_first_order(graph, seed, directed=False, return_predecessors=True)
+        for node in nodes[1:]:
+            parent = pred[node]
+            flip[node] = flip[parent] ^ (graph[parent, node] == 2)
+    faces[flip] = faces[flip][:, [0, 2, 1]]
+    verts = np.asarray(vertices, dtype=np.float64)
+    v0, v1, v2 = verts[faces[:, 0]], verts[faces[:, 1]], verts[faces[:, 2]]
+    signed_vol = np.einsum("ij,ij->i", v0, np.cross(v1, v2))
+    for cid in range(n_comp):
+        mask = comp == cid
+        if signed_vol[mask].sum() < 0:
+            faces[mask] = faces[mask][:, [0, 2, 1]]
+    return faces.astype(np.int32)
+
+
+def export_grey_shape_glb(mesh, output_path: Path, *, resolution: int = 1024,
+                          target_faces: int = GREY_FACES, pre_cap: int | None = None,
+                          cumesh=None) -> int:
+    """Rebuild a decoded untextured TRELLIS.2 mesh, cut to `target_faces`, and write Y-up GLB."""
     import numpy as np
     import trimesh
 
     filter_degenerate_faces(mesh)
-    verts = mesh.vertices.detach().cpu().numpy().astype(np.float32)
-    faces = mesh.faces.detach().cpu().numpy().astype(np.int32)
+    rebuilt_verts, rebuilt_faces = rebuild_grey_mesh(
+        mesh.vertices, mesh.faces, int(resolution), target=target_faces,
+        cumesh=cumesh, pre_cap=pre_cap,
+    )
+    verts = rebuilt_verts.detach().cpu().numpy().astype(np.float32)
+    faces = rebuilt_faces.detach().cpu().numpy().astype(np.int32)
     # Match o_voxel.postprocess.to_glb's Z-up -> glTF Y-up conversion: (x, y, z) -> (x, z, -y)
     verts_yup = np.stack([verts[:, 0], verts[:, 2], -verts[:, 1]], axis=-1)
+    faces = orient_grey_faces(verts_yup, faces)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     trimesh.Trimesh(vertices=verts_yup, faces=faces, process=False).export(str(output_path))
+    return int(len(faces))
 
 
 def _release_mps_memory() -> None:
@@ -1238,10 +1342,14 @@ def generate_shape_only(
     decode_started = time.time()
     with torch.no_grad():
         mesh = pipeline.decode_shape_slat(shape_slat, res)[0]
-    export_grey_shape_glb(mesh, output_path)
-    decode_seconds = time.time() - decode_started
     del pipeline
     _release_mps_memory()
+    grey_faces = export_grey_shape_glb(
+        mesh, output_path, resolution=int(res), target_faces=GREY_FACES,
+        pre_cap=PRE_CAP_FACES_DEFAULT,
+    )
+    decode_seconds = time.time() - decode_started
+    print(f"Grey shape GLB: {grey_faces:,} triangles -> {output_path}", flush=True)
     timings = {
         "pipeline_load": round(load_seconds, 2),
         "run_stages_1_2": round(run_seconds, 2),

@@ -27,16 +27,24 @@ export function journeySteps(asset) {
     total,
     optional: false,
   }));
-  if (canSkin(asset)) {
+  if (asset.kind !== 'prop set') {
+    const available = canSkin(asset);
     const count = (asset.skins || []).length;
+    const blockedReason = available
+      ? null
+      : !asset.finished
+        ? 'Finish this model first to make skins.'
+        : 'Skins work on models built with Pixal3D. Make the 3D model with Pixal3D and finish it to paint new outfits on the same mesh.';
     core.push({
       id: 'skins',
       label: 'Skins',
       why: STEP_WHY.skins,
-      state: count ? 'done' : 'optional',
+      state: count ? 'done' : available ? 'optional' : 'later',
       number: total + 1,
       total,
       optional: true,
+      available,
+      blockedReason,
     });
   }
   return core;

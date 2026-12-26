@@ -270,8 +270,12 @@ function renderSteps(asset) {
   $('stepWhy').hidden = !currentMeta.why;
 
   if (currentMeta.id === 'skins') {
-    $('steps').innerHTML = '';
-    mountSkins($('steps'), asset, skinCtx);
+    if (currentMeta.available) {
+      $('steps').innerHTML = '<li class="step skins" data-step="skins"><div class="body"><p class="hint">Loading skins…</p></div></li>';
+      mountSkins($('steps'), asset, skinCtx);
+    } else {
+      $('steps').innerHTML = `<li class="step later" data-step="skins"><header><span class="dot">◐</span><span><h3>Skins</h3><div class="sum">Not ready yet</div></span></header><div class="body"><p class="hint">${escape(currentMeta.blockedReason)}</p></div></li>`;
+    }
     $('stepNextRow').hidden = true;
   } else {
     const step = currentMeta;

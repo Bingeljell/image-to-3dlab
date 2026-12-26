@@ -2147,15 +2147,22 @@ def test_journey_steps_and_default_focus_match_asset_progress():
     pixal_knight = {**KNIGHT, "model": "a/k__pixal3d__.glb", "skins": [{"id": "s1"}]}
     out = _run("views.js", f"""
       const [knight, fox, sheet, pixal] = {json.dumps([KNIGHT, FOX, SHEET, pixal_knight])};
+      const kSkins = m.journeySteps(knight).find(s => s.id === 'skins');
+      const pSkins = m.journeySteps(pixal).find(s => s.id === 'skins');
+      const fSkins = m.journeySteps(fox).find(s => s.id === 'skins');
       console.log(JSON.stringify({{
         knightSteps: m.journeySteps(knight).map(s => [s.id, s.state]),
-        pixalHasSkins: m.journeySteps(pixal).some(s => s.id === 'skins'),
+        knightSkins: [kSkins.available, Boolean(kSkins.blockedReason)],
+        pixalSkins: [pSkins.available, pSkins.state, pSkins.blockedReason],
+        foxSkins: [fSkins.available, fSkins.blockedReason],
         sheetSteps: m.journeySteps(sheet).map(s => [s.id, s.label]),
         defaults: [m.defaultActiveStep(knight), m.defaultActiveStep(fox), m.defaultActiveStep(sheet)],
         hints: [m.journeyNextHint(knight), m.journeyNextHint(fox)],
       }}));""")
-    assert out["knightSteps"] == [["picture", "done"], ["model", "done"], ["finished", "done"], ["rigged", "done"], ["animated", "done"]]
-    assert out["pixalHasSkins"] is True
+    assert out["knightSteps"] == [["picture", "done"], ["model", "done"], ["finished", "done"], ["rigged", "done"], ["animated", "done"], ["skins", "later"]]
+    assert out["knightSkins"] == [False, True]
+    assert out["pixalSkins"] == [True, "done", None]
+    assert out["foxSkins"] == [False, "Finish this model first to make skins."]
     assert out["sheetSteps"] == [["picture", "Picture"], ["model", "3D model"], ["finished", "Split props"]]
     assert out["defaults"] == ["animated", "picture", "finished"]
     assert out["hints"] == ["Ready to export", "Next: 3D model"]

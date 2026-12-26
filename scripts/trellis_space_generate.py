@@ -602,12 +602,14 @@ def sample_shape_only_without_decode(pipeline, image, **run_kwargs):
 
 
 def sample_tex_from_shape(pipeline, image, shape_slat, res, *, seed: int,
-                          tex_slat_sampler_params: dict[str, Any]):
+                          tex_slat_sampler_params: dict[str, Any],
+                          pipeline_type: str = "1024_cascade"):
     """Run only TRELLIS stage 3 (texture SLat flow) conditioned on `image` for a saved `shape_slat`."""
     import torch
 
     torch.manual_seed(seed)
-    cond = pipeline.get_cond([image], 512)
+    cond_res = 512 if str(pipeline_type) == "512" else 1024
+    cond = pipeline.get_cond([image], cond_res)
     return pipeline.sample_tex_slat(
         cond,
         pipeline.models["tex_slat_flow_model_1024" if int(res) >= 1024 else "tex_slat_flow_model_512"],
@@ -1284,6 +1286,7 @@ def generate_paint_from_shape(
     tex_slat = sample_tex_from_shape(
         pipeline, image, shape_slat, res, seed=seed,
         tex_slat_sampler_params=sampler_params("tex_slat"),
+        pipeline_type=pipeline_type,
     )
     origin = bundle_origin(image_path, None)
     decode_bundle, decode_seconds = _decode_mesh(

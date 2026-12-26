@@ -528,9 +528,11 @@ def generate_paint_from_shape(image_path: Path, shape_path: Path, output: Path, 
     res = int(bundle["res"])
     with Image.open(prepared) as opened:
         image = pipeline.preprocess_image(opened.convert("RGBA"))
+    pipeline_type = bundle.get("pipeline_type", "1024_cascade")
     tex_slat = space.sample_tex_from_shape(
         pipeline, image, shape_slat, res, seed=seed,
         tex_slat_sampler_params=space.sampler_params("tex_slat"),
+        pipeline_type=pipeline_type,
     )
     stage_timings = _decode_and_bake(pipeline, shape_slat, tex_slat, res, output,
                                      decimation_target=decimation_target, texture_size=texture_size)

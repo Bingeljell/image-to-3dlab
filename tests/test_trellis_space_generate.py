@@ -957,3 +957,22 @@ def test_parse_args_accepts_shape_only_and_paint_from():
     b = gen.parse_args(["in.png", "out.glb", "--paint-from", "s_shape.pt"])
     assert a.shape_only is True and a.paint_from is None
     assert b.shape_only is False and b.paint_from == Path("s_shape.pt")
+
+
+def test_sample_tex_from_shape_uses_1024_cond_for_non_512_pipelines():
+    seen = []
+
+    class FakePipeline:
+        models = {"tex_slat_flow_model_1024": "m1024", "tex_slat_flow_model_512": "m512"}
+
+        def get_cond(self, images, cond_res):
+            seen.append(cond_res)
+            return f"cond-{cond_res}"
+
+        def sample_tex_slat(self, cond, model, shape_slat, params):
+            return (cond, model)
+
+    pipe = FakePipeline()
+    assert gen.sample_tex_from_shape(pipe, "img", "s", 1024, seed=0, tex_slat_sampler_params={}, pipeline_type="1024_cascade") == ("cond-1024", "m1024")
+    assert gen.sample_tex_from_shape(pipe, "img", "s", 512, seed=0, tex_slat_sampler_params={}, pipeline_type="512") == ("cond-512", "m512")
+    assert seen == [1024, 512]

@@ -56,6 +56,19 @@
     <div class="lib-load" id="libLoad" role="status" aria-live="polite"><span class="loader" aria-hidden="true"></span><span>Loading your assets…</span></div>
     <ul class="assets library-grid" id="assetList" aria-live="polite"></ul>
   </div>
+  <dialog id="libraryPreview" class="studio-dialog library-preview" aria-labelledby="previewTitle">
+    <header class="dialog-head">
+      <div>
+        <h2 id="previewTitle"></h2>
+        <span class="meta" id="previewMeta"></span>
+      </div>
+      <button type="button" class="ghost small" id="previewCloseBtn">Close</button>
+    </header>
+    <div class="preview-stage stage" id="previewStage"></div>
+    <footer class="dialog-foot">
+      <button type="button" class="primary" id="previewOpenBtn">Open in Studio</button>
+    </footer>
+  </dialog>
 </section>
 
 <div class="studio" id="workspaceView" hidden>

@@ -126,6 +126,17 @@ a { color: inherit; }
 .asset-card .asset.sub { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 8px; align-items: center; padding: 5px 6px; border-radius: 8px; }
 .asset-card .asset.sub:hover { background: var(--raise); }
 .asset-card .asset.sub .thumb { width: 36px; height: 36px; aspect-ratio: 1; border-radius: 6px; }
+.card-preview-btn { position: absolute; top: 10px; left: 10px; z-index: 3; padding: 4px 9px; border-radius: 7px; border: 1px solid var(--line-hi); background: rgb(20 16 14 / .84); color: var(--bone); font-size: 12px; font-weight: 600; backdrop-filter: blur(6px); opacity: .92; }
+.card-preview-btn:hover { border-color: var(--ember); color: var(--flame); opacity: 1; }
+
+/* Studio modal dialogs (Quick Preview, Export, Shortcuts) */
+.studio-dialog { width: min(920px, calc(100vw - 32px)); max-height: calc(100vh - 40px); padding: 0; border: 1px solid var(--line-hi); border-radius: 14px; background: var(--panel); color: var(--bone); box-shadow: 0 24px 60px rgb(0 0 0 / .65); overflow: hidden; }
+.studio-dialog::backdrop { background: rgb(8 6 5 / .72); backdrop-filter: blur(4px); }
+.studio-dialog[open] { display: flex; flex-direction: column; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.dialog-head h2 { margin: 0; font: 700 18px/1.2 var(--f-display); }
+.dialog-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--panel); }
+.preview-stage { position: relative; height: min(64vh, 560px); min-height: 360px; width: 100%; }
 .empty-lib { grid-column: 1 / -1; padding: 48px 20px; color: var(--ash); font-size: 15px; text-align: center; border: 1px dashed var(--line-hi); border-radius: 12px; }
 
 /* viewer */

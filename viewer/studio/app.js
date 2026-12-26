@@ -166,10 +166,12 @@ function renderLibrary() {
   if (!libraryReady) return;
   renderEngineChoices();
   const { rows: list, more, hiddenCount } = visibleFamilies(assets, { filter, query, showHidden, limit, stage: stageFilter, engine: engineFilter, starred: starredOnly, sort: sortBy });
+  const previewBtn = (asset) => (displayModel(asset) || asset.picture)
+    ? `<button type="button" class="card-preview-btn" data-preview="${escape(asset.id)}">Preview</button>` : '';
   $('assetList').innerHTML = makingRow() + (list.length ? list.map(({ key, shown, members }) => {
-    if (members.length < 2) return `<li class="asset-card${shown.hidden ? ' is-hidden' : ''}">${assetButton(shown)}</li>`;
+    if (members.length < 2) return `<li class="asset-card${shown.hidden ? ' is-hidden' : ''}">${previewBtn(shown)}${assetButton(shown)}</li>`;
     const open = libraryFamilyOpen(members, { key, openFamilies, current, inputId: libraryInputId });
-    return `<li class="asset-card family${shown.hidden ? ' is-hidden' : ''}">${assetButton(shown)}
+    return `<li class="asset-card family${shown.hidden ? ' is-hidden' : ''}">${previewBtn(shown)}${assetButton(shown)}
       <button type="button" class="vers" data-family="${escape(key)}" aria-expanded="${open}"><span>${members.length} versions</span><span aria-hidden="true">${open ? '▾' : '▸'}</span></button>
       ${open ? `<ul class="versions">${members.map((m) => `<li>${assetButton(m, { sub: true })}</li>`).join('')}</ul>` : ''}</li>`;
   }).join('') : `<li class="empty-lib">${assets.length ? 'Nothing matches your filters.' : 'No assets yet. Click + Create to make your first character or prop.'}</li>`)
@@ -726,7 +728,63 @@ function show(asset, { keepCamera = false } = {}) {
   }
 }
 
+// Quick Preview modal on Library cards (lazy-mounted viewer so it costs nothing until opened)
+let previewViewer = null;
+let previewAsset = null;
+
+function closeLibraryPreview() {
+  const dlg = $('libraryPreview');
+  if (dlg?.open) dlg.close();
+  previewAsset = null;
+  previewViewer?.setClips([]);
+  previewViewer?.showEmpty('');
+}
+
+function openLibraryPreview(asset) {
+  if (!asset) return;
+  previewAsset = asset;
+  const dlg = $('libraryPreview');
+  $('previewTitle').textContent = asset.name;
+  $('previewMeta').textContent = statusText(asset);
+  if (!previewViewer) {
+    previewViewer = createStudioViewer({ stage: $('previewStage'), logoUrl: LOGO });
+  }
+  if (!dlg.open) dlg.showModal();
+  requestAnimationFrame(() => {
+    window.dispatchEvent(new Event('resize'));
+    previewViewer.setFacing(asset.rigged && (asset.clips.length || displayModel(asset) === asset.rigged) ? asset.facing : null);
+    if (asset.kind === 'character' && asset.clips.length) {
+      const prefer = ['idle', 'walk'].map((name) => asset.clips.findIndex((c) => c.name === name)).find((i) => i >= 0);
+      previewViewer.setClips(asset.clips.map((c) => ({ name: c.name.replace(/_/g, ' '), url: url(c.file), file: c.file })), { restUrl: url(asset.rigged), index: prefer ?? 0 });
+    } else if (asset.kind === 'prop set' && asset.props.length) {
+      previewViewer.setClips(asset.props.map((p) => ({ name: p.name.replace(/[_-]/g, ' '), url: url(p.file), file: p.file })), { still: true });
+    } else {
+      previewViewer.setClips([]);
+      const model = displayModel(asset);
+      if (model) previewViewer.load(url(model), { label: asset.name });
+      else if (asset.picture) previewViewer.showImage(fresh(asset.picture), 'Picture preview', freshBack(asset), undefined, freshSides(asset));
+      else previewViewer.showEmpty('Nothing to preview yet.');
+    }
+  });
+}
+
+$('previewCloseBtn').addEventListener('click', closeLibraryPreview);
+$('libraryPreview').addEventListener('cancel', (event) => { event.preventDefault(); closeLibraryPreview(); });
+$('libraryPreview').addEventListener('click', (event) => { if (event.target === $('libraryPreview')) closeLibraryPreview(); });
+$('previewOpenBtn').addEventListener('click', () => {
+  const target = previewAsset;
+  closeLibraryPreview();
+  if (target) show(target);
+});
+
 $('assetList').addEventListener('click', (event) => {
+  const previewBtn = event.target.closest('[data-preview]');
+  if (previewBtn) {
+    event.stopPropagation();
+    const asset = assets.find((a) => a.id === previewBtn.dataset.preview);
+    if (asset) openLibraryPreview(asset);
+    return;
+  }
   const toggle = event.target.closest('[data-family]');
   if (toggle) {
     const key = toggle.dataset.family;

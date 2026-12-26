@@ -2134,3 +2134,9 @@ def test_library_card_meta_summarises_progress_and_tone():
     assert out[0]["tone"] == "done" and out[0]["stepSummary"] == "5 of 5 steps"
     assert out[1]["tone"] == "picture" and out[1]["stepSummary"] == "1 of 5 steps"
     assert out[2]["tone"] == "done" and out[2]["stepSummary"] == "1 prop"
+
+
+def test_library_preview_dialog_elements_exist():
+    html = (REPO / "viewer" / "studio.html").read_text(encoding="utf-8")
+    for elem_id in ("libraryPreview", "previewTitle", "previewStage", "previewCloseBtn", "previewOpenBtn"):
+        assert f'id="{elem_id}"' in html, elem_id

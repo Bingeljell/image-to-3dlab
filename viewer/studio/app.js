@@ -780,7 +780,7 @@ async function showModelInfo(file) {
   actions.dataset.sourceModel = current?.model || '';
   const hasUltra = Boolean(current?.ultradetail_best || current?.ultradetail_fast);
   $('ultraBakeRow').hidden = !hasUltra;
-  const showUltraForStep = Boolean(current?.picture) && (activeStep === 'model' || (activeStep === 'finished' && hasUltra) || Boolean(activeUltraDetailJob));
+  const showUltraForStep = Boolean(current?.picture) && (activeStep === 'model' || (activeStep === 'paint' && hasUltra) || Boolean(activeUltraDetailJob));
   if (showUltraForStep) {
     $('ultraDetailPanel').hidden = false;
     if (activeUltraDetailJob) $('ultraDetailPanel').open = true;

@@ -89,6 +89,7 @@ def test_parts_step_html_handles_states():
         },
       };
       console.log(JSON.stringify({
+        loading: m.partsStepHtml(asset, null),
         notInstalled: m.partsStepHtml(asset, { supported: true, installed: false, ready: false }),
         ready: m.partsStepHtml(asset, { supported: true, installed: true, ready: true }),
         running: m.partsStepHtml(asset, { supported: true, installed: true, ready: true }, { status: 'running', phase: 'Learning parts (200/500)', overall_pct: 68 }),
@@ -96,7 +97,9 @@ def test_parts_step_html_handles_states():
         summary: m.partsSummary(split),
       }));
     """)
+    assert "Checking whether Split parts" in out["loading"]
     assert "setup.html" in out["notInstalled"]
+    assert "Set up Split parts" in out["notInstalled"]
     assert "data-parts-start" in out["ready"]
     assert "Learning parts (200/500)" in out["running"]
     assert "data-parts-cancel" in out["running"]

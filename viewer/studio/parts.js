@@ -42,12 +42,16 @@ export function partsStepHtml(asset, status, activeJob = null) {
       <div class="row" style="margin-top:8px"><button type="button" class="ghost small" data-parts-cancel>Cancel</button></div>
     </div>`;
   }
-  if (status && status.supported === false) {
+  if (!status) {
+    return '<p class="hint">Checking whether Split parts (SAMPart3D) is installed…</p>';
+  }
+  if (status.supported === false) {
     return `<p class="hint">${esc(status.platform_note || 'Split parts supports Apple Silicon and NVIDIA GPUs.')}</p>`;
   }
-  if (status && (!status.installed || !status.ready)) {
+  if (!status.installed || !status.ready) {
     const note = status.warning || 'Split parts (SAMPart3D) is not installed yet.';
-    return `<p class="hint">${esc(note)} <a href="./setup.html">Install Split parts in Setup</a>.</p>`;
+    return `<p class="hint">${esc(note)} Install it once in Setup (about 3 GB of weights), then come right back here to split any model.</p>
+      <div class="row" style="margin-top:8px"><a class="primary" href="./setup.html">Set up Split parts</a></div>`;
   }
 
   const sourcePicker = sources.length > 1

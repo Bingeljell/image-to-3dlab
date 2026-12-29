@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **SAMPart3D bootstrap script for Mac and NVIDIA** (`scripts/bootstrap_sampart3d.py`, `tests/test_bootstrap_sampart3d.py`): clones `AssetFurnace/sampart3d-mac` and upstream `Pointcept/SAMPart3D` at pinned commits, applies the portable patch (no CUDA compiling, no Blender), creates a Python 3.11 venv with Apple MLX on macOS or CUDA PyTorch on NVIDIA, and fetches `ptv3-object.pth` (MIT) + `facebook/sam-vit-huge` (Apache-2.0) after explicit confirmation.
 
 ### Changed
+- **Studio UI: 3-level Part detail picker (Fine / Balanced / Coarse) for Split parts** (`viewer/studio/parts.js`, `viewer/studio/app.js`, `tests/test_studio_parts.py`): lets users pick one detail level upfront (`Fine ~12–20 parts`, `Balanced ~8–12 parts`, or `Coarse ~4–8 parts`) to save ~50s on the first run, and offers one-click ~25s buttons to generate the other levels afterwards without retraining.
 - **Studio UI: make completed-step redo controls unmistakable** (`viewer/studio/studio.css`): styles `.adv.redo` summaries (`Redo Finish`, `Re-rig`, `Make another 3D model`, `Repaint this shape`, `Split again`) as clear bordered button-cards instead of dim 12px text.
 
 ### Fixed

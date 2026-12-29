@@ -101,8 +101,10 @@ def test_parts_step_html_handles_states():
     assert "setup.html" in out["notInstalled"]
     assert "Set up Split parts" in out["notInstalled"]
     assert "data-parts-start" in out["ready"]
+    assert "data-parts-detail" in out["ready"]
+    assert "Balanced (~8–12 parts)" in out["ready"]
     assert "Learning parts (200/500)" in out["running"]
     assert "data-parts-cancel" in out["running"]
-    assert "data-parts-recluster" in out["done"]
+    assert "Make Coarse (~4–8 parts)" in out["done"]
     assert "17 parts" in out["done"]
     assert out["summary"] == "11 parts"

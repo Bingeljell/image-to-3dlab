@@ -757,12 +757,15 @@ function mountPartsStep(asset, stepMeta, list) {
 
     card.querySelector('[data-parts-start]')?.addEventListener('click', () => {
       const file = card.querySelector('[data-parts-source]')?.value || asset.finished || asset.model;
-      runAndFollow(() => startSplitParts({ file }));
+      const scaleVal = Number(card.querySelector('[data-parts-detail]')?.value ?? 0.5);
+      runAndFollow(() => startSplitParts({ file, scales: [scaleVal] }));
     });
-    card.querySelector('[data-parts-recluster]')?.addEventListener('click', () => {
-      const scaleVal = Number(card.querySelector('[data-parts-scale]')?.value);
-      const file = asset.parts?.source || asset.finished || asset.model;
-      runAndFollow(() => startReclusterParts({ file, scale: scaleVal }));
+    card.querySelectorAll('[data-parts-recluster]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const scaleVal = Number(btn.dataset.partsRecluster);
+        const file = asset.parts?.source || asset.finished || asset.model;
+        runAndFollow(() => startReclusterParts({ file, scale: scaleVal }));
+      });
     });
     card.querySelector('[data-parts-cancel]')?.addEventListener('click', async () => {
       if (activePartsJob?.job_id) await cancelPartsJob(activePartsJob.job_id);

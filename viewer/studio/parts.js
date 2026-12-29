@@ -3,6 +3,12 @@
 
 const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+export const PART_PRESETS = [
+  { id: 'fine', scale: 0.0, label: 'Fine', approx: '~12–20 parts', hint: 'Separates small pieces like horns, gloves, pouches, and kneepads.' },
+  { id: 'balanced', scale: 0.5, label: 'Balanced', approx: '~8–12 parts', hint: 'Head, torso, arms, legs, and major clothing or armor pieces.' },
+  { id: 'coarse', scale: 1.0, label: 'Coarse', approx: '~4–8 parts', hint: 'Main body and outfit sections only.' },
+];
+
 export function partsSourceChoices(asset) {
   if (!asset || asset.kind === 'prop set') return [];
   const out = [];
@@ -14,9 +20,10 @@ export function partsSourceChoices(asset) {
 export function scaleDisplayLabel(entry) {
   if (!entry) return '';
   const s = Number(entry.scale);
-  const preset = Math.abs(s - 0.0) < 1e-6 ? 'Fine' : Math.abs(s - 0.5) < 1e-6 ? 'Balanced' : Math.abs(s - 1.0) < 1e-6 ? 'Coarse' : `Scale ${entry.label ?? s}`;
+  const preset = PART_PRESETS.find((p) => Math.abs(p.scale - s) < 1e-6);
+  const name = preset ? preset.label : `Scale ${entry.label ?? s}`;
   const count = typeof entry.count === 'number' ? ` · ${entry.count} part${entry.count === 1 ? '' : 's'}` : '';
-  return `${preset} (${entry.label ?? s})${count}`;
+  return `${name}${count}`;
 }
 
 export function partsSummary(asset) {
@@ -25,6 +32,11 @@ export function partsSummary(asset) {
   const preferred = scales.find((s) => Math.abs(Number(s.scale) - Number(asset.parts.default_scale)) < 1e-6) || scales[0];
   if (typeof preferred?.count === 'number') return `${preferred.count} parts`;
   return `${scales.length} split${scales.length === 1 ? '' : 's'}`;
+}
+
+function detailPickerHtml(selectedScale = 0.5) {
+  return `<label class="field">Part detail<select data-parts-detail>${PART_PRESETS.map((p) => `<option value="${p.scale}"${Math.abs(p.scale - selectedScale) < 1e-6 ? ' selected' : ''}>${esc(p.label)} (${esc(p.approx)})</option>`).join('')}</select>
+    <span class="hint">Fine separates small pieces (gloves, horns, pouches). Coarse groups into big sections. You can generate the other levels in ~25s afterwards without re-running.</span></label>`;
 }
 
 export function partsStepHtml(asset, status, activeJob = null) {
@@ -58,36 +70,38 @@ export function partsStepHtml(asset, status, activeJob = null) {
     ? `<label class="field">Split which model<select data-parts-source>${sources.map((s) => `<option value="${esc(s.file)}">${esc(s.label)}</option>`).join('')}</select></label>`
     : `<input type="hidden" data-parts-source value="${esc(sources[0].file)}">`;
 
-  const runControls = `<p class="hint">Splits your model into separate, selectable textured parts (helmet, boots, armor, sleeves) ready for Blender, Godot, Unity, or Unreal. Takes ~3–4 minutes on Apple Silicon or ~1 minute on NVIDIA.</p>
+  const runControls = `<p class="hint">Splits your model into separate, selectable textured parts ready for Blender, Godot, Unity, or Unreal. Takes ~3–4 minutes on Apple Silicon or ~1 minute on NVIDIA.</p>
     ${sourcePicker}
+    ${detailPickerHtml(0.5)}
     <button type="button" class="primary" data-parts-start>${asset.parts ? 'Split again' : 'Split into parts'}</button>`;
 
   if (!asset.parts) return runControls;
 
   const scales = asset.parts.scales || [];
   const scaleButtons = scales.map((entry) => `<div class="row" style="margin:6px 0;align-items:center;justify-content:space-between">
-    <span class="hint" style="margin:0">${esc(scaleDisplayLabel(entry))}</span>
+    <span class="hint" style="margin:0;color:var(--bone)">${esc(scaleDisplayLabel(entry))}</span>
     <span class="row" style="gap:6px">
-      <button type="button" class="ghost small" data-parts-view="${esc(entry.parts_glb)}" data-parts-label="Parts (${esc(entry.label)})">Textured</button>
-      ${entry.colored_glb ? `<button type="button" class="ghost small" data-parts-view="${esc(entry.colored_glb)}" data-parts-label="Parts coloured (${esc(entry.label)})">Coloured</button>` : ''}
+      <button type="button" class="ghost small" data-parts-view="${esc(entry.parts_glb)}" data-parts-label="Parts (${esc(scaleDisplayLabel(entry))})">Textured</button>
+      ${entry.colored_glb ? `<button type="button" class="ghost small" data-parts-view="${esc(entry.colored_glb)}" data-parts-label="Parts coloured (${esc(scaleDisplayLabel(entry))})">Coloured</button>` : ''}
     </span>
   </div>`).join('');
 
-  const reclusterBox = asset.parts.has_mlp
+  const missingPresets = asset.parts.has_mlp
+    ? PART_PRESETS.filter((p) => !scales.some((s) => Math.abs(Number(s.scale) - p.scale) < 1e-6))
+    : [];
+
+  const moreLevelsBox = missingPresets.length
     ? `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line,rgba(255,255,255,0.1))">
-        <label class="field">Try another detail level (~20 s, no retraining)
-          <div class="row" style="gap:8px;align-items:center">
-            <input type="number" data-parts-scale min="0" max="2" step="0.05" value="0.25" style="width:90px">
-            <button type="button" class="ghost small" data-parts-recluster>Re-split</button>
-          </div>
-          <span class="hint">Smaller = more fine-grained parts (0.0 finest). Larger = fewer, bigger parts (1.0–1.5 coarse).</span>
-        </label>
+        <p class="hint" style="margin-bottom:6px">Try another detail level (~25 s, no retraining):</p>
+        <div class="row" style="gap:6px">
+          ${missingPresets.map((p) => `<button type="button" class="ghost small" data-parts-recluster="${p.scale}">Make ${esc(p.label)} (${esc(p.approx)})</button>`).join('')}
+        </div>
       </div>`
     : '';
 
-  return `<p class="hint">Textured multi-part GLBs keep your original UVs and textures so each part is selectable in Blender or your game engine.</p>
+  return `<p class="hint">Click <b>Coloured</b> to inspect part seams here, or click <b>Export</b> to download the textured multi-part GLB and open separate objects in Blender, Godot, Unity, or Unreal.</p>
     <div data-parts-scales>${scaleButtons}</div>
-    ${reclusterBox}
+    ${moreLevelsBox}
     <details class="adv redo" style="margin-top:12px"><summary>Split again</summary>${runControls}</details>`;
 }
 
@@ -97,7 +111,7 @@ export async function fetchPartsStatus() {
   return res.json();
 }
 
-export async function startSplitParts({ file, scales = [0.0, 0.5, 1.0], iters = 500, fast = true }) {
+export async function startSplitParts({ file, scales = [0.5], iters = 500, fast = true }) {
   const res = await fetch('/api/parts/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

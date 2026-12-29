@@ -307,6 +307,43 @@ def test_the_hunyuan_recipes_path_is_a_link_on_the_setup_card():
 
 
 @needs_node
+def test_unsupported_machine_summary_does_not_claim_it_has_its_own_tab():
+    out = _run("setup.js", """
+      const platforms = [
+        { id: 'apple-silicon', label: 'Mac (Apple Silicon)' },
+        { id: 'nvidia', label: 'NVIDIA (Linux)' },
+        { id: 'amd', label: 'AMD (ROCm, Linux)' },
+      ];
+      const supported = [
+        'an AMD GPU with ROCm on Linux',
+        'an Apple Silicon Mac',
+        'an NVIDIA GPU',
+      ];
+      const unsupported = {
+        host: { id: 'other', label: 'Windows (AMD64)', any_backend_runs_here: false, supported },
+        platforms,
+        backends: [],
+        views: { amd: [] },
+      };
+      const mac = {
+        host: { id: 'apple-silicon', label: 'Apple Silicon Mac', any_backend_runs_here: true, supported },
+        platforms,
+        backends: [],
+        views: { amd: [] },
+      };
+      console.log(JSON.stringify([
+        m.summarise(unsupported, 'amd'),
+        m.summarise(mac, 'amd'),
+      ]));""")
+    assert "This machine is Windows (AMD64)." in out[0]
+    assert "an AMD GPU with ROCm on Linux, an Apple Silicon Mac or an NVIDIA GPU" in out[0]
+    assert "nothing to install yet" in out[0]
+    assert "Its own tab has the Set up buttons" not in out[0]
+    assert "Showing what runs on AMD (ROCm, Linux)." in out[1]
+    assert "Its own tab has the Set up buttons." in out[1]
+
+
+@needs_node
 def test_a_progress_card_stays_inside_the_viewer_when_moved_or_resized():
     out = _run("jobs.js", """
       const bounds = { w: 800, h: 600 };

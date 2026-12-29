@@ -449,24 +449,29 @@ async function renderBackends(catalog) {
   placeRunPanel();
 }
 
-function summarise(catalog) {
+export function summarise(catalog, tab = state.tab) {
+  // Said before anything else, because "nothing is installed" and "nothing can be
+  // installed here" look the same in a list of cards, and only one of them is fixable
+  // by clicking a button. Someone on an unsupported machine deserves to know on arrival,
+  // and must never be told "Its own tab has the Set up buttons" when it has no tab.
+  if (catalog.host && !catalog.host.any_backend_runs_here) {
+    const supported = catalog.host.supported || [];
+    const needed = supported.length > 1
+      ? `${supported.slice(0, -1).join(', ')} or ${supported[supported.length - 1]}`
+      : (supported[0] || 'a supported GPU');
+    return `<strong>This machine is ${catalog.host.label}.</strong> `
+      + `Every backend here needs ${needed}, so there is `
+      + `nothing to install yet. Each tab above shows what one of those machines gets.`;
+  }
   // Another machine's tab: say so first, or "7 of 7 installed" reads as that machine's.
-  if (state.tab && catalog.platforms && state.tab !== catalog.host.id) {
-    const shown = catalog.platforms.find((p) => p.id === state.tab);
-    return `<strong>Showing what runs on ${shown ? shown.label : state.tab}.</strong> `
+  if (tab && catalog.platforms && tab !== catalog.host.id) {
+    const shown = catalog.platforms.find((p) => p.id === tab);
+    return `<strong>Showing what runs on ${shown ? shown.label : tab}.</strong> `
       + `This machine: ${catalog.host.label}. Its own tab has the Set up buttons.`;
   }
   const mine = hereBackends(catalog);
   const ready = mine.filter((b) => b.state === 'ready');
   const onDisk = mine.reduce((total, b) => total + b.bytes_present, 0);
-  // Said before anything else, because "nothing is installed" and "nothing can be
-  // installed here" look the same in a list of cards, and only one of them is fixable
-  // by clicking a button. Someone on the wrong machine deserves to know on arrival.
-  if (catalog.host && !catalog.host.any_backend_runs_here) {
-    return `<strong>This machine is ${catalog.host.label}.</strong> `
-      + `Every backend here needs ${catalog.host.supported.join(' or ')}, so there is `
-      + `nothing to install yet. Each tab above shows what one of those machines gets.`;
-  }
   // A route that only needs a top-up (a newer release added a small file) is not
   // "nothing installed": that read as losing a working setup after an update.
   const partial = mine.filter((b) => b.state === 'partial');

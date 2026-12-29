@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Setup & Status: show the unsupported-machine message instead of pointing at a nonexistent tab** (`viewer/studio/setup.js`, `viewer/backend_catalog.py`): checks `any_backend_runs_here` before the read-only tab banner so machines without a supported GPU (such as AMD on Windows) are told what hardware is supported instead of `"Its own tab has the Set up buttons"`, and clarifies that AMD support requires ROCm on Linux.
+
 ## [0.9.0] - 2026-12-26
 
 ### Added

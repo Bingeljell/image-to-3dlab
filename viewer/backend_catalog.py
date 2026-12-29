@@ -948,6 +948,52 @@ CATALOG: tuple[Backend, ...] = (
         ),
     ),
     Backend(
+        id="sampart3d",
+        label="Split parts (SAMPart3D)",
+        kind="tool",
+        best_for=("Splits a finished or raw 3D model into separate, selectable textured parts "
+                  "(helmet, boots, armor, sleeves) ready for Blender, Godot, Unity, or Unreal."),
+        tradeoff=("About 3–4 minutes per model on Apple Silicon (~1 minute on NVIDIA). "
+                  "Re-splitting at a finer or coarser level takes ~20 seconds."),
+        overrides_by_host={
+            APPLE: {"tradeoff": "Runs locally with Apple MLX + Metal and ModernGL — no Blender "
+                                "needed. About 3–4 minutes per model; re-splitting takes ~20s."},
+            NVIDIA: {"tradeoff": "Runs on PyTorch CUDA and ModernGL — no CUDA compiling and no "
+                                 "Blender needed. About 1 minute per model; re-splitting takes ~20s."},
+        },
+        license_name="MIT (SAMPart3D) + Apache-2.0 (SAM)",
+        license_url="https://github.com/Pointcept/SAMPart3D/blob/main/LICENSE",
+        install="scripts/bootstrap_sampart3d.py",
+        runs_on=(APPLE, NVIDIA),
+        amd_blocked_reason=(
+            "Split parts supports Apple Silicon (MLX + Metal) and NVIDIA (PyTorch CUDA) for now."
+        ),
+        setup_minutes=8,
+        build_probes=(
+            venv_python(REPO / "vendor" / "sampart3d"),
+            REPO / "vendor" / "sampart3d" / "sampart3d_runner.py",
+            REPO / "vendor" / "sampart3d" / "SAMPart3D" / "pointcept",
+        ),
+        upstream=("Pointcept SAMPart3D", "https://github.com/Pointcept/SAMPart3D"),
+        weights=(
+            WeightSet(
+                "PTv3-object 3D backbone",
+                "yhyang-myron/SAMPart3D",
+                452_000_000,
+                HF_HUB_DIR / "models--yhyang-myron--SAMPart3D",
+                alt_paths=(REPO / "vendor" / "sampart3d" / "ckpts" / "ptv3-object.pth",),
+                note="Pretrained 3D point-transformer backbone (MIT).",
+            ),
+            WeightSet(
+                "SAM ViT-Huge 2D mask encoder",
+                "facebook/sam-vit-huge",
+                2_560_000_000,
+                HF_HUB_DIR / "models--facebook--sam-vit-huge",
+                note="Extracts 2D part masks from 16 rendered views (Apache-2.0).",
+            ),
+        ),
+    ),
+    Backend(
         id="autorig",
         label="Auto-rig (SkinTokens)",
         kind="tool",

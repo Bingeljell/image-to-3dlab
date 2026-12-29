@@ -62,6 +62,26 @@ def test_nvidia_gpu_needs_nvidia_smi_on_path():
     assert host.has_nvidia_gpu(which=lambda _: None) is False
 
 
+def test_find_nvidia_smi_checks_windows_fallback_paths(tmp_path):
+    nvsmi = tmp_path / "nvidia-smi.exe"
+    nvsmi.write_text("", encoding="utf-8")
+    assert host.find_nvidia_smi(which=lambda _: None, family="windows",
+                                windows_paths=(nvsmi,)) == str(nvsmi)
+    assert host.find_nvidia_smi(which=lambda _: None, family="linux",
+                                windows_paths=(nvsmi,)) is None
+
+
+def test_nvidia_smi_waits_ten_seconds_for_a_sleeping_gpu():
+    seen = {}
+
+    def run(cmd, **kwargs):
+        seen["timeout"] = kwargs.get("timeout")
+        return subprocess.CompletedProcess(cmd, 0, stdout="GPU 0: RTX 4070\n", stderr="")
+
+    assert host.has_nvidia_gpu(which=lambda _: "/usr/bin/nvidia-smi", run=run) is True
+    assert seen["timeout"] == 10
+
+
 # Real `rocminfo` output from the RX 7900 XTX + Ryzen 9800X3D box this work was done on,
 # cut down to the agent blocks. ROCr lists the APU as a GPU agent too, with the
 # placeholder id `GPU-XX` where a real card gets a unique one.

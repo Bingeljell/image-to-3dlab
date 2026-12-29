@@ -311,7 +311,7 @@ def test_unsupported_machine_summary_does_not_claim_it_has_its_own_tab():
     out = _run("setup.js", """
       const platforms = [
         { id: 'apple-silicon', label: 'Mac (Apple Silicon)' },
-        { id: 'nvidia', label: 'NVIDIA (Linux)' },
+        { id: 'nvidia', label: 'NVIDIA (Windows / Linux)' },
         { id: 'amd', label: 'AMD (ROCm, Linux)' },
       ];
       const supported = [

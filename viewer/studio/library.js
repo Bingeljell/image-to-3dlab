@@ -104,6 +104,8 @@ export function stepFile(asset, stepId) {
     ultradetail_best_painted: asset.ultradetail_best_painted,
     ultradetail_best_baked: asset.ultradetail_best_baked,
     finished: asset.finished,
+    parts: asset.parts?.parts_glb,
+    parts_colored: asset.parts?.colored_glb,
     rigged: asset.rigged,
   }[stepId] || null;
 }

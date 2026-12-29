@@ -2199,7 +2199,7 @@ def test_journey_steps_and_default_focus_match_asset_progress():
         defaults: [m.defaultActiveStep(knight), m.defaultActiveStep(fox), m.defaultActiveStep(sheet)],
         hints: [m.journeyNextHint(knight), m.journeyNextHint(fox)],
       }}));""")
-    assert out["knightSteps"] == [["picture", "done"], ["model", "done"], ["paint", "done"], ["finished", "done"], ["rigged", "done"], ["animated", "done"], ["skins", "later"]]
+    assert out["knightSteps"] == [["picture", "done"], ["model", "done"], ["paint", "done"], ["finished", "done"], ["parts", "optional"], ["rigged", "done"], ["animated", "done"], ["skins", "later"]]
     assert out["knightSkins"] == [False, True]
     assert out["pixalSkins"] == [True, "done", None]
     assert out["foxSkins"] == [False, "Finish this model first to make skins."]

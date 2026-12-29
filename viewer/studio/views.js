@@ -9,6 +9,7 @@ const STEP_WHY = {
   model: 'Turns your picture into a 3D sculpt. Pixal3D and TRELLIS.2 can build a fast grey shape first; other engines build shape and paint together.',
   paint: 'Paints colour and textures onto your saved 3D shape (without rebuilding the geometry).',
   finished: 'Cleans up the mesh, sets the triangle budget, and bakes sharp textures.',
+  parts: 'Splits your 3D model into separate, selectable textured parts (helmet, armor, boots) before rigging or export.',
   rigged: 'Places a skeleton inside your character so it can bend and move.',
   animated: 'Adds preset animations you can preview and export.',
   skins: 'Repaints your finished model with a brand-new outfit or look.',
@@ -48,6 +49,20 @@ export function journeySteps(asset) {
     };
   });
   if (!isPropSet) {
+    const hasModel = Boolean(asset.finished || asset.model);
+    const finIdx = core.findIndex((s) => s.id === 'finished');
+    if (finIdx !== -1) {
+      core.splice(finIdx + 1, 0, {
+        id: 'parts',
+        label: 'Split parts',
+        why: STEP_WHY.parts,
+        state: asset.parts ? 'done' : hasModel ? 'optional' : 'later',
+        number: null,
+        total,
+        optional: true,
+        available: hasModel,
+      });
+    }
     const available = canSkin(asset);
     const count = (asset.skins || []).length;
     const blockedReason = available

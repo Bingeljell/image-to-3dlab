@@ -43,6 +43,7 @@ import hf_api
 import image_api
 import model_info_api
 import notices_api
+import parts_api
 import preview_api
 import request_utils
 import skins_api
@@ -236,6 +237,7 @@ SF3D_ROCM_PYTHON = SF3D_ROCM_VENDOR / ".venv" / "bin" / "python"
 SF3D_ROCM_MARKER = SF3D_ROCM_VENDOR / ".i2l-build-complete"
 OUTPUT_ROOT = REPO / "output"
 ULTRA_DETAIL_JOBS = ultra_detail_api.UltraDetailJobManager(OUTPUT_ROOT)
+PARTS_JOBS = parts_api.PartsJobManager(OUTPUT_ROOT)
 BASELINE_PATH = REPO / "viewer" / "generate_baseline.json"  # shipped default, never written
 # Timings learned on this machine. Under output/ (git-ignored): writing the tracked file
 # above left every install with a local edit, and the installer then refused to update.
@@ -3298,6 +3300,15 @@ class Handler(SimpleHTTPRequestHandler):
         if len(parts) == 4 and parts[:2] == ["api", "ultra-detail"] and parts[3] == "cancel":
             self._ultra_detail_cancel(parts[2])
             return
+        if parts == ["api", "parts", "start"]:
+            self._parts_start()
+            return
+        if parts == ["api", "parts", "recluster"]:
+            self._parts_recluster()
+            return
+        if len(parts) == 4 and parts[:2] == ["api", "parts"] and parts[3] == "cancel":
+            self._parts_cancel(parts[2])
+            return
         if len(parts) == 4 and parts[:2] == ["api", "addons"] and parts[3] == "install":
             self._addon_install(parts[2])
             return
@@ -3801,6 +3812,15 @@ class Handler(SimpleHTTPRequestHandler):
         if len(parts) == 4 and parts[:2] == ["api", "ultra-detail"] and parts[3] == "status":
             try:
                 self._send_json(200, ULTRA_DETAIL_JOBS.status(parts[2]))
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc)})
+            return
+        if parts == ["api", "parts", "status"]:
+            self._send_json(200, parts_api.status_payload())
+            return
+        if len(parts) == 4 and parts[:2] == ["api", "parts"] and parts[3] == "status":
+            try:
+                self._send_json(200, PARTS_JOBS.status(parts[2]))
             except KeyError as exc:
                 self._send_json(404, {"error": str(exc)})
             return
@@ -4849,6 +4869,57 @@ class Handler(SimpleHTTPRequestHandler):
     def _ultra_detail_cancel(self, job_id: str) -> None:
         try:
             self._send_json(200, ULTRA_DETAIL_JOBS.cancel(job_id))
+        except KeyError as exc:
+            self._send_json(404, {"error": str(exc)})
+
+    def _parts_start(self) -> None:
+        body = self._read_json_body()
+        if body is None:
+            return
+        try:
+            job = PARTS_JOBS.start(
+                file=str(body.get("file", "")),
+                scales=body.get("scales"),
+                iters=int(body.get("iters") if body.get("iters") not in (None, "") else 500),
+                fast=bool(body.get("fast", True)),
+            )
+        except (ValueError, TypeError) as exc:
+            self._send_json(422, {"error": str(exc)})
+            return
+        except FileNotFoundError as exc:
+            self._send_json(503, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            self._send_json(409, {"error": str(exc)})
+            return
+        self._send_json(202, job.payload())
+
+    def _parts_recluster(self) -> None:
+        body = self._read_json_body()
+        if body is None:
+            return
+        try:
+            raw_scale = body.get("scale")
+            if raw_scale in (None, ""):
+                raise ValueError("scale is required")
+            job = PARTS_JOBS.start_recluster(
+                file=str(body.get("file", "")),
+                scale=float(raw_scale),
+            )
+        except (ValueError, TypeError) as exc:
+            self._send_json(422, {"error": str(exc)})
+            return
+        except FileNotFoundError as exc:
+            self._send_json(503, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            self._send_json(409, {"error": str(exc)})
+            return
+        self._send_json(202, job.payload())
+
+    def _parts_cancel(self, job_id: str) -> None:
+        try:
+            self._send_json(200, PARTS_JOBS.cancel(job_id))
         except KeyError as exc:
             self._send_json(404, {"error": str(exc)})
 

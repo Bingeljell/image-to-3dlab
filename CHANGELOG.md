@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Split parts API & HTTP routes** (`viewer/parts_api.py`, `viewer/generate_api.py`, `tests/test_parts_api.py`): adds `/api/parts/status`, `/api/parts/start`, `/api/parts/recluster`, `/api/parts/<id>/status`, and `/api/parts/<id>/cancel` to run SAMPart3D and fast `--recluster` jobs safely inside `output/` with live progress parsing and clean process-group cancellation.
 - **Setup catalog & downloader: Split parts (SAMPart3D) card** (`viewer/backend_catalog.py`, `viewer/download_api.py`, `tests/test_sampart3d_catalog.py`): registers `sampart3d` as an installable tool for Apple Silicon (MLX + Metal) and NVIDIA (PyTorch CUDA, no compiling) with explicit weight sizes (`ptv3-object.pth` + `facebook/sam-vit-huge`).
 - **SAMPart3D bootstrap script for Mac and NVIDIA** (`scripts/bootstrap_sampart3d.py`, `tests/test_bootstrap_sampart3d.py`): clones `AssetFurnace/sampart3d-mac` and upstream `Pointcept/SAMPart3D` at pinned commits, applies the portable patch (no CUDA compiling, no Blender), creates a Python 3.11 venv with Apple MLX on macOS or CUDA PyTorch on NVIDIA, and fetches `ptv3-object.pth` (MIT) + `facebook/sam-vit-huge` (Apache-2.0) after explicit confirmation.
 

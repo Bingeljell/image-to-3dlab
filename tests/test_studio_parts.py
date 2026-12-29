@@ -22,6 +22,7 @@ def _run(module: str, code: str):
         [NODE, "--input-type=module", "-e", script],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=True,
     )
     return json.loads(proc.stdout)

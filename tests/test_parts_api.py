@@ -144,3 +144,9 @@ def test_start_and_recluster_commands(tmp_path, monkeypatch):
     assert rjob.kind == "recluster"
     assert "--recluster" in rjob.command
     assert "0.3" in rjob.command
+
+    # Calling start() again on the same mesh automatically reuses mlp.pth (~30s)
+    fast_again = mgr.start(file="run1/hero.glb", scales=[0.0])
+    assert fast_again.kind == "recluster"
+    assert "--recluster" in fast_again.command
+    assert "0.0" in fast_again.command

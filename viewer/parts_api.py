@@ -283,6 +283,7 @@ class PartsJobManager:
         scales: Any = None,
         iters: int = 500,
         fast: bool = True,
+        force: bool = False,
     ) -> PartsJob:
         if self.active() is not None:
             raise RuntimeError("A Split parts job is already running.")
@@ -296,25 +297,46 @@ class PartsJobManager:
         out_dir = parts_dir_for(mesh_path)
         ckpts_dir = self.vendor_dir / "ckpts"
 
-        cmd = [
-            str(py),
-            str(script),
-            str(mesh_path),
-            "--out",
-            str(out_dir),
-            "--weights-dir",
-            str(ckpts_dir),
-            "--iters",
-            str(iters_int),
-            "--scales",
-            *[_format_scale(s) for s in scale_list],
-        ]
-        if fast:
-            cmd.append("--fast")
+        # If this exact mesh already has a trained MLP checkpoint, reuse it via --recluster
+        # (~30s) instead of repeating 3.5+ minutes of SAM + MLX training unless force=True.
+        mlp_ckpt = out_dir / "model" / "mlp.pth"
+        reuse_mlp = (
+            not force
+            and mlp_ckpt.is_file()
+            and mlp_ckpt.stat().st_mtime >= mesh_path.stat().st_mtime
+        )
+        if reuse_mlp:
+            cmd = [
+                str(py),
+                str(script),
+                "--recluster",
+                "--out",
+                str(out_dir),
+                "--scales",
+                *[_format_scale(s) for s in scale_list],
+            ]
+            kind = "recluster"
+        else:
+            cmd = [
+                str(py),
+                str(script),
+                str(mesh_path),
+                "--out",
+                str(out_dir),
+                "--weights-dir",
+                str(ckpts_dir),
+                "--iters",
+                str(iters_int),
+                "--scales",
+                *[_format_scale(s) for s in scale_list],
+            ]
+            if fast:
+                cmd.append("--fast")
+            kind = "split"
 
         job_id = uuid.uuid4().hex
         rel_dir = out_dir.relative_to(self.output_root.resolve()).as_posix()
-        job = PartsJob(job_id, "split", file, rel_dir, scale_list, cmd)
+        job = PartsJob(job_id, kind, file, rel_dir, scale_list, cmd)
         with self.lock:
             self.jobs[job_id] = job
         threading.Thread(target=self._run, args=(job,), daemon=True).start()

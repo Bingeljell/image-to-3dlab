@@ -747,6 +747,7 @@ function mountPartsStep(asset, stepMeta, list) {
         activePartsJob = null;
         if (done.status === 'done') {
           await loadLibrary({ keepCurrent: true });
+          activeStep = 'parts';
           const refreshed = assets.find((a) => a.id === asset.id) || current;
           if (refreshed?.parts?.parts_glb) showPartsFile(refreshed, refreshed.parts.parts_glb, 'Parts');
           if (refreshed) renderSteps(refreshed);

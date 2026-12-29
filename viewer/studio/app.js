@@ -501,10 +501,16 @@ document.querySelectorAll('[data-export-fmt]').forEach((btn) => {
 function openExportDialog() {
   const dlg = $('exportDialog');
   if (!dlg) return;
-  const currentFile = $('fileActions').dataset.file || displayModel(current);
+  let currentFile = $('fileActions').dataset.file || displayModel(current);
   if (!currentFile) return;
+  // Never export the colour-coded part preview by accident: swap to its textured multi-part GLB.
+  const coloredMatch = current?.parts?.scales?.find((s) => s.colored_glb === currentFile);
+  if (coloredMatch?.parts_glb) {
+    currentFile = coloredMatch.parts_glb;
+    setDownload(currentFile);
+  }
   $('exportDialogSub').textContent = current ? current.name : fileName(currentFile);
-  const choices = current ? modelChoices(current) : [];
+  const choices = current ? modelChoices(current).filter((c) => c.step !== 'parts_colored') : [];
   const wrap = $('exportModelPickerWrap');
   if (choices.length >= 2) {
     wrap.hidden = false;

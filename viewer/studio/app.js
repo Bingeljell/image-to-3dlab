@@ -735,12 +735,12 @@ function mountPartsStep(asset, stepMeta, list) {
       btn.addEventListener('click', () => showPartsFile(asset, btn.dataset.partsView, btn.dataset.partsLabel || 'Parts'));
     });
 
-    const runAndFollow = async (starter) => {
+    const followExisting = async (job) => {
+      if (!job?.job_id) return;
+      activePartsJob = job;
+      if (current === asset && activeStep === 'parts') renderCard();
       try {
-        const started = await starter();
-        activePartsJob = started;
-        renderCard();
-        const done = await pollPartsJob(started.job_id, (update) => {
+        const done = await pollPartsJob(job.job_id, (update) => {
           activePartsJob = update;
           if (current === asset && activeStep === 'parts') renderCard();
         });
@@ -762,6 +762,16 @@ function mountPartsStep(asset, stepMeta, list) {
       }
     };
 
+    const runAndFollow = async (starter) => {
+      try {
+        const started = await starter();
+        await followExisting(started);
+      } catch (err) {
+        activePartsJob = null;
+        if (current === asset && activeStep === 'parts') { renderCard(); showErr(err.message || String(err)); }
+      }
+    };
+
     card.querySelector('[data-parts-start]')?.addEventListener('click', () => {
       const file = card.querySelector('[data-parts-source]')?.value || asset.finished || asset.model;
       const scaleVal = Number(card.querySelector('[data-parts-detail]')?.value ?? 0.5);
@@ -777,16 +787,22 @@ function mountPartsStep(asset, stepMeta, list) {
     card.querySelector('[data-parts-cancel]')?.addEventListener('click', async () => {
       if (activePartsJob?.job_id) await cancelPartsJob(activePartsJob.job_id);
     });
+    return followExisting;
   };
 
-  renderCard();
-  if (!partsStatusCache || !partsStatusCache.ready) {
-    fetchPartsStatus().then((st) => {
-      if (!st) return;
-      partsStatusCache = st;
-      if (current === asset && activeStep === 'parts') renderCard();
-    }).catch(() => {});
-  }
+  const followExisting = renderCard();
+  // Always check /api/parts/status so a refreshed browser tab reattaches to an in-flight job.
+  fetchPartsStatus().then((st) => {
+    if (!st) return;
+    partsStatusCache = st;
+    if (st.active_job && (!activePartsJob || activePartsJob.job_id !== st.active_job.job_id)) {
+      if ([asset.finished, asset.model].includes(st.active_job.source_file)) {
+        followExisting?.(st.active_job);
+        return;
+      }
+    }
+    if (current === asset && activeStep === 'parts') renderCard();
+  }).catch(() => {});
 
   const nextInList = list[list.findIndex((s) => s.id === 'parts') + 1];
   if (nextInList) {

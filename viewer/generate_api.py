@@ -3817,7 +3817,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self._send_json(404, {"error": str(exc)})
             return
         if parts == ["api", "parts", "status"]:
-            self._send_json(200, parts_api.status_payload())
+            self._send_json(200, parts_api.status_payload(active_job=PARTS_JOBS.active()))
             return
         if len(parts) == 4 and parts[:2] == ["api", "parts"] and parts[3] == "status":
             try:

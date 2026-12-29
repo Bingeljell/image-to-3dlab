@@ -67,8 +67,8 @@ def installed(vendor: Path = VENDOR_DIR) -> bool:
     )
 
 
-def status_payload() -> dict[str, Any]:
-    """Readiness for the Studio Split parts step."""
+def status_payload(active_job: PartsJob | None = None) -> dict[str, Any]:
+    """Readiness for the Studio Split parts step, plus any currently running job."""
     plat = _host.host_platform()
     info = backend_catalog.readiness("sampart3d", host=plat) or {}
     return {
@@ -80,6 +80,7 @@ def status_payload() -> dict[str, Any]:
         "warning": info.get("warning"),
         "platform_note": info.get("platform_note"),
         "default_scales": list(DEFAULT_SCALES),
+        "active_job": active_job.payload() if active_job is not None else None,
     }
 
 

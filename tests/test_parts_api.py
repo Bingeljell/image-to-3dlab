@@ -150,3 +150,17 @@ def test_start_and_recluster_commands(tmp_path, monkeypatch):
     assert fast_again.kind == "recluster"
     assert "--recluster" in fast_again.command
     assert "0.0" in fast_again.command
+
+
+def test_status_payload_reports_active_job():
+    idle = parts_api.status_payload(active_job=None)
+    assert idle["active_job"] is None
+
+    job = parts_api.PartsJob("a" * 32, "split", "run1/hero.glb", "run1/hero_parts", [0.5], ["py"])
+    job.status = "running"
+    job.phase = "Finding 2D part masks (6/16)"
+    job.pct = 28
+    busy = parts_api.status_payload(active_job=job)
+    assert busy["active_job"] is not None
+    assert busy["active_job"]["job_id"] == "a" * 32
+    assert busy["active_job"]["overall_pct"] == 28

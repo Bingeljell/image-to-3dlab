@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Studio UI: optional Split parts step before Rig & Animate** (`viewer/studio/parts.js`, `viewer/studio/views.js`, `viewer/studio/library.js`, `viewer/studio/model-switch.js`, `viewer/studio/app.js`, `tests/test_studio_parts.py`): places `Split parts` right between `Finish` and `Rig`, adds `Parts` and `Parts (coloured)` chips to the model switcher & Export dialog, and supports fast (~20 s) detail-level re-splitting using the saved MLP checkpoint.
+- **Assets API: expose split parts metadata** (`viewer/assets_api.py`, `tests/test_parts_assets_api.py`): discovers `<model>_parts/results/parts_<scale>.glb`, `mesh_<scale>.glb`, part counts, and cached `model/mlp.pth` beside finished or raw models so Studio can display, re-split, and export parts.
+- **Split parts API & HTTP routes** (`viewer/parts_api.py`, `viewer/generate_api.py`, `tests/test_parts_api.py`): adds `/api/parts/status`, `/api/parts/start`, `/api/parts/recluster`, `/api/parts/<id>/status`, and `/api/parts/<id>/cancel` to run SAMPart3D and fast `--recluster` jobs safely inside `output/` with live progress parsing and clean process-group cancellation.
+- **Setup catalog & downloader: Split parts (SAMPart3D) card** (`viewer/backend_catalog.py`, `viewer/download_api.py`, `tests/test_sampart3d_catalog.py`): registers `sampart3d` as an installable tool for Apple Silicon (MLX + Metal) and NVIDIA (PyTorch CUDA, no compiling) with explicit weight sizes (`ptv3-object.pth` + `facebook/sam-vit-huge`).
+- **SAMPart3D bootstrap script for Mac and NVIDIA** (`scripts/bootstrap_sampart3d.py`, `tests/test_bootstrap_sampart3d.py`): clones `AssetFurnace/sampart3d-mac` and upstream `Pointcept/SAMPart3D` at pinned commits, applies the portable patch (no CUDA compiling, no Blender), creates a Python 3.11 venv with Apple MLX on macOS or CUDA PyTorch on NVIDIA, and fetches `ptv3-object.pth` (MIT) + `facebook/sam-vit-huge` (Apache-2.0) after explicit confirmation.
+
+### Changed
+- **Studio UI: 3-level Part detail picker (Fine / Balanced / Coarse) for Split parts** (`viewer/studio/parts.js`, `viewer/studio/app.js`, `tests/test_studio_parts.py`): lets users pick one detail level upfront (`Fine ~12–20 parts`, `Balanced ~8–12 parts`, or `Coarse ~4–8 parts`) to save ~50s on the first run, and offers one-click ~25s buttons to generate the other levels afterwards without retraining.
+- **Studio UI: make completed-step redo controls unmistakable** (`viewer/studio/studio.css`): styles `.adv.redo` summaries (`Redo Finish`, `Re-rig`, `Make another 3D model`, `Repaint this shape`, `Split again`) as clear bordered button-cards instead of dim 12px text.
+
 ### Fixed
 - **Auto-rig on Windows: prevent `bpy` DLL teardown crash (`3221225477`) after skin-weight cleanup finishes** (`scripts/clean_skin_weights.py`): terminates the process via `kernel32.TerminateProcess` on Windows after flushing output and exporting the GLB, skipping `DllMain(DLL_PROCESS_DETACH)` where `bpy` 5.0 could access-violate and mark a finished rig as failed.
 - **Setup & Status: show the unsupported-machine message instead of pointing at a nonexistent tab** (`viewer/studio/setup.js`, `viewer/backend_catalog.py`): checks `any_backend_runs_here` before the read-only tab banner so machines without a supported GPU are told what hardware is supported instead of `"Its own tab has the Set up buttons"`, renames the NVIDIA tab to `NVIDIA (Windows / Linux)`, and clarifies that AMD support requires ROCm on Linux.

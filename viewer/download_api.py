@@ -70,6 +70,7 @@ COMMANDS: dict[str, list[str]] = {
     "matte": [sys.executable, str(REPO / "scripts" / "bootstrap_matte.py"), "--yes"],
     "upscaler": [sys.executable, str(REPO / "scripts" / "bootstrap_upscaler.py"), "--yes"],
     "autorig": [sys.executable, str(REPO / "scripts" / "bootstrap_autorig.py"), "--yes"],
+    "sampart3d": [sys.executable, str(REPO / "scripts" / "bootstrap_sampart3d.py"), "--yes"],
     "front-back": [sys.executable, str(REPO / "scripts" / "bootstrap_front_back.py"), "--yes"],
     "ultra-detail": [sys.executable, str(REPO / "scripts" / "bootstrap_ultra_detail.py"), "--yes"],
     "ultra-detail-fast": [sys.executable, str(REPO / "scripts" / "bootstrap_ultra_detail.py"),

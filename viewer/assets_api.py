@@ -408,6 +408,19 @@ def _shape_meta(model_file: Path | None, rel) -> tuple[bool, str | None]:
     return shape_only, cache
 
 
+def _asset_parts(fin: dict[str, Any] | None, model: dict[str, Any] | None, rel) -> dict[str, Any] | None:
+    """Existing SAMPart3D split outputs beside the finished or raw model, or None."""
+    from parts_api import discover_parts
+
+    if fin is not None:
+        found = discover_parts(fin["file"], rel)
+        if found is not None:
+            return found
+    if model is not None:
+        return discover_parts(model["file"], rel)
+    return None
+
+
 def _ultra_detail_painted(model_file: Path, mode: str, rel) -> str | None:
     """Return the vertex-painted Ultra detail GLB for ``mode`` (`fast` or `best`)."""
     candidate = model_file.with_name(f"{model_file.stem}_ultradetail_{mode}_painted.glb")
@@ -609,6 +622,7 @@ def list_assets(output: Path, with_runs: bool = False) -> list[dict[str, Any]]:
             "ultradetail_best_baked": _ultra_detail_baked(model["file"], "best", rel) if model else None,
             "finished": rel(fin["file"]) if fin else None,
             "pixel_match": fin["pixel_match"] if fin else None,
+            "parts": _asset_parts(fin, model, rel),
             "rigged": rel(rig["file"]) if rig else None,
             **(hashes.rig_facts(rig["file"]) if rig else {"fits_moves": None, "facing": None}),
             "clips": [{"name": c["name"], "file": rel(c["file"])} for c in clips],

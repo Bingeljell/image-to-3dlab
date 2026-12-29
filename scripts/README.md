@@ -218,6 +218,7 @@ tuning checklist. Manual fitting and visual weight/deformation review remain req
 | `rignet_infer.py` | Run vendored RigNet inference on one of our own generated meshes. |
 | `arm_clearance.py` | Keep a retargeted character's arms out of its own body. |
 | `bootstrap_autorig.py` | Install the auto-rigger: SkinTokens (VAST-AI, MIT), which gives a humanoid mesh a skeleton and skin weights. |
+| `bootstrap_sampart3d.py` | Install SAMPart3D (MIT + Apache-2.0) to split 3D models into selectable textured parts. |
 | `pack_kimodo_clip.py` | Shrink a Kimodo motion clip to what `kimodo_retarget.py` reads, about 12x smaller. |
 | `mirror_kimodo_clip.py` | Mirror a packed Kimodo clip left to right: a strafe left becomes a strafe right. |
 | `clean_skin_weights.py` | Drop skin weights that come from bones far away in the skeleton, then rebalance. |

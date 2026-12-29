@@ -20,6 +20,7 @@ import { modelChoices, activeChoice } from './model-switch.js';
 import { thumbFile, createThumbCache, createThumbQueue } from './model-thumbs.js';
 import { createThumbnailRenderer } from './model-thumb-renderer.js';
 import { printExportLines, runPrintExport, fetchUltraDetailStatus, startUltraDetail, startUltraBake, startUltraVertexPaint, pollUltraDetail, renderUltraDetailHint, renderUltraDetailBadge } from './ultra_detail.js';
+import { fetchPartsStatus, partsStepHtml, partsSummary, scaleDisplayLabel, startSplitParts, startReclusterParts, cancelPartsJob, pollPartsJob } from './parts.js';
 import { parseRoute, routeHash, libraryCardMeta, journeySteps, defaultActiveStep, journeyNextHint, familyVersionPills, shouldOpenFromLibrary } from './views.js';
 import { overlayOpacity, sourcePictures, compareTargets, wipePercent } from './compare.js';
 
@@ -118,6 +119,8 @@ let createHandle = null;
 let libraryInputId = null;
 let cardPlace = null;  // where the user dragged or resized the progress card; null keeps it centred
 let viewingPictures = false;  // the viewer shows the asset's pictures instead of its model
+let partsStatusCache = null;
+let activePartsJob = null;
 let viewingStep = null;       // a step id when the viewer shows that step's own model (the raw one, say)
 let viewingSkin = null;       // a skin id when the viewer shows one of the model's skins
 const openFamilies = new Set();  // families whose versions are listed under their row
@@ -237,12 +240,14 @@ function renderSteps(asset) {
   // Left journey rail
   $('journeySteps').innerHTML = list.map((step) => {
     const isCurrent = step.id === currentMeta.id;
-    const dot = step.state === 'done' ? '✓' : step.number;
+    const dot = step.state === 'done' ? '✓' : (step.number ?? '○');
     const sub = step.id === 'skins'
       ? ((asset.skins || []).length ? `${asset.skins.length} skin${asset.skins.length === 1 ? '' : 's'}` : 'Optional')
-      : step.state === 'done'
-        ? (sum[step.id] || 'Done')
-        : step.state === 'now' ? 'Ready' : 'Waiting';
+      : step.id === 'parts'
+        ? (asset.parts ? (partsSummary(asset) || 'Split') : step.available ? 'Optional' : 'Waiting')
+        : step.state === 'done'
+          ? (sum[step.id] || 'Done')
+          : step.state === 'now' ? 'Ready' : 'Waiting';
     return `<li><button type="button" class="j-step ${step.state}" data-jstep="${escape(step.id)}" aria-current="${isCurrent ? 'step' : 'false'}">
       <span class="j-num" aria-hidden="true">${dot}</span>
       <span class="j-text"><span class="j-label">${escape(step.label)}</span><span class="j-sub">${escape(sub)}</span></span>
@@ -278,6 +283,8 @@ function renderSteps(asset) {
       $('steps').innerHTML = `<li class="step later" data-step="skins"><header><span class="dot">◐</span><span><h3>Skins</h3><div class="sum">Not ready yet</div></span></header><div class="body"><p class="hint">${escape(currentMeta.blockedReason)}</p></div></li>`;
     }
     $('stepNextRow').hidden = true;
+  } else if (currentMeta.id === 'parts') {
+    mountPartsStep(asset, currentMeta, list);
   } else {
     const step = currentMeta;
     const state = step.state;
@@ -494,10 +501,26 @@ document.querySelectorAll('[data-export-fmt]').forEach((btn) => {
 function openExportDialog() {
   const dlg = $('exportDialog');
   if (!dlg) return;
-  const currentFile = $('fileActions').dataset.file || displayModel(current);
+  let currentFile = $('fileActions').dataset.file || displayModel(current);
   if (!currentFile) return;
+  // Never export the colour-coded part preview by accident: swap to its textured multi-part GLB.
+  const coloredMatch = current?.parts?.scales?.find((s) => s.colored_glb === currentFile);
+  if (coloredMatch?.parts_glb) {
+    currentFile = coloredMatch.parts_glb;
+    setDownload(currentFile);
+  }
   $('exportDialogSub').textContent = current ? current.name : fileName(currentFile);
-  const choices = current ? modelChoices(current) : [];
+  const baseChoices = current ? modelChoices(current).filter((c) => c.step !== 'parts_colored') : [];
+  const choices = [];
+  for (const c of baseChoices) {
+    if (c.step === 'parts' && current?.parts?.scales?.length) {
+      for (const entry of current.parts.scales) {
+        choices.push({ step: 'parts', label: `Parts (${scaleDisplayLabel(entry)})`, file: entry.parts_glb });
+      }
+    } else {
+      choices.push(c);
+    }
+  }
   const wrap = $('exportModelPickerWrap');
   if (choices.length >= 2) {
     wrap.hidden = false;
@@ -691,6 +714,116 @@ $('wipeLine').addEventListener('keydown', (event) => {
 
 /** Show one step's own model. The file the asset opens on goes through show(), so a rigged
  *  character keeps its moves. Switching pills on the same asset keeps the camera orbit. */
+function showPartsFile(asset, file, label) {
+  if (!file) return;
+  const keepCamera = asset === current && !viewingPictures && !viewingMaking;
+  viewingStep = file === asset.parts?.colored_glb ? 'parts_colored' : 'parts';
+  viewingPictures = false;
+  viewer.setTool('clay', false);
+  viewer.setTool('bones', false);
+  viewer.setFacing(null);
+  viewer.setClips([]);
+  viewer.load(url(file), { label: `${asset.name} · ${label}`, keepCamera });
+  setDownload(file);
+  $('vMeta').textContent = label;
+}
+
+function mountPartsStep(asset, stepMeta, list) {
+  const renderCard = () => {
+    const jobForAsset = activePartsJob && [asset.finished, asset.model].includes(activePartsJob.source_file)
+      ? activePartsJob
+      : null;
+    const dot = stepMeta.state === 'done' ? '✓' : '○';
+    const sub = asset.parts ? (partsSummary(asset) || 'Split') : stepMeta.available ? 'Optional' : 'Waiting on 3D model';
+    $('steps').innerHTML = `<li class="step ${stepMeta.state}" data-step="parts"><header><span class="dot">${dot}</span><span style="min-width:0"><h3>Split parts</h3><div class="sum">${escape(sub)}</div></span></header><div class="body">${partsStepHtml(asset, partsStatusCache, jobForAsset)}<p class="error" data-parts-error hidden></p></div></li>`;
+    const card = $('steps').querySelector('[data-step="parts"]');
+    if (!card) return;
+    const errEl = card.querySelector('[data-parts-error]');
+    const showErr = (msg) => { if (errEl) { errEl.textContent = msg; errEl.hidden = false; } };
+
+    card.querySelectorAll('[data-parts-view]').forEach((btn) => {
+      btn.addEventListener('click', () => showPartsFile(asset, btn.dataset.partsView, btn.dataset.partsLabel || 'Parts'));
+    });
+
+    const followExisting = async (job) => {
+      if (!job?.job_id) return;
+      activePartsJob = job;
+      if (current === asset && activeStep === 'parts') renderCard();
+      try {
+        const done = await pollPartsJob(job.job_id, (update) => {
+          activePartsJob = update;
+          if (current === asset && activeStep === 'parts') renderCard();
+        });
+        activePartsJob = null;
+        if (done.status === 'done') {
+          await loadLibrary({ keepCurrent: true });
+          activeStep = 'parts';
+          const refreshed = assets.find((a) => a.id === asset.id) || current;
+          if (refreshed?.parts?.parts_glb) showPartsFile(refreshed, refreshed.parts.parts_glb, 'Parts');
+          if (refreshed) renderSteps(refreshed);
+        } else if (done.status === 'error') {
+          if (current === asset && activeStep === 'parts') { renderCard(); showErr(done.error || 'Split parts failed.'); }
+        } else if (current === asset && activeStep === 'parts') {
+          renderCard();
+        }
+      } catch (err) {
+        activePartsJob = null;
+        if (current === asset && activeStep === 'parts') { renderCard(); showErr(err.message || String(err)); }
+      }
+    };
+
+    const runAndFollow = async (starter) => {
+      try {
+        const started = await starter();
+        await followExisting(started);
+      } catch (err) {
+        activePartsJob = null;
+        if (current === asset && activeStep === 'parts') { renderCard(); showErr(err.message || String(err)); }
+      }
+    };
+
+    card.querySelector('[data-parts-start]')?.addEventListener('click', () => {
+      const file = card.querySelector('[data-parts-source]')?.value || asset.finished || asset.model;
+      const scaleVal = Number(card.querySelector('[data-parts-detail]')?.value ?? 0.5);
+      runAndFollow(() => startSplitParts({ file, scales: [scaleVal] }));
+    });
+    card.querySelectorAll('[data-parts-recluster]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const scaleVal = Number(btn.dataset.partsRecluster);
+        const file = asset.parts?.source || asset.finished || asset.model;
+        runAndFollow(() => startReclusterParts({ file, scale: scaleVal }));
+      });
+    });
+    card.querySelector('[data-parts-cancel]')?.addEventListener('click', async () => {
+      if (activePartsJob?.job_id) await cancelPartsJob(activePartsJob.job_id);
+    });
+    return followExisting;
+  };
+
+  const followExisting = renderCard();
+  // Always check /api/parts/status so a refreshed browser tab reattaches to an in-flight job.
+  fetchPartsStatus().then((st) => {
+    if (!st) return;
+    partsStatusCache = st;
+    if (st.active_job && (!activePartsJob || activePartsJob.job_id !== st.active_job.job_id)) {
+      if ([asset.finished, asset.model].includes(st.active_job.source_file)) {
+        followExisting?.(st.active_job);
+        return;
+      }
+    }
+    if (current === asset && activeStep === 'parts') renderCard();
+  }).catch(() => {});
+
+  const nextInList = list[list.findIndex((s) => s.id === 'parts') + 1];
+  if (nextInList) {
+    $('stepNextBtn').textContent = `Next: ${nextInList.label}`;
+    $('stepNextBtn').dataset.nextStep = nextInList.id;
+    $('stepNextRow').hidden = false;
+  } else {
+    $('stepNextRow').hidden = true;
+  }
+}
+
 function showStep(asset, stepId) {
   const keepCamera = asset === current && !viewingPictures && !viewingMaking;
   const file = stepFile(asset, stepId);

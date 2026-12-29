@@ -395,6 +395,11 @@ input[type="range"] { accent-color: var(--ember); }
 .adv summary { cursor: pointer; font-size: 12px; color: var(--ash); }
 .adv[open] summary { margin-bottom: 10px; }
 .adv > .field + .field { margin-top: 10px; }
+.adv.redo { border: 1px solid var(--line-hi); border-radius: 10px; background: rgba(255, 255, 255, 0.03); transition: border-color .14s ease, background .14s ease; }
+.adv.redo:hover { border-color: var(--ember); background: rgba(255, 255, 255, 0.05); }
+.adv.redo > summary { padding: 9px 12px; font-size: 13px; font-weight: 600; color: var(--bone); list-style-position: inside; }
+.adv.redo[open] { padding: 0 12px 12px; }
+.adv.redo[open] > summary { margin: 0 -12px 10px; border-bottom: 1px solid var(--line); }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .row.end { justify-content: flex-end; }
 .moves { display: flex; flex-wrap: wrap; gap: 6px; }

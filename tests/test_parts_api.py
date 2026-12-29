@@ -73,6 +73,10 @@ def test_discover_parts_reads_scales_and_timing(tmp_path):
     (pdir / "results" / "mesh_0.0.glb").write_bytes(b"m0")
     (pdir / "results" / "parts_0.5.glb").write_bytes(b"p5")
     (pdir / "results" / "mesh_0.5.glb").write_bytes(b"m5")
+    import numpy as np
+
+    np.save(str(pdir / "results" / "mesh_1.0.npy"), np.array([0, 0, 1, 2, 2, 3, 4], dtype=np.int32))
+    (pdir / "results" / "parts_1.0.glb").write_bytes(b"p10")
     (pdir / "timing.json").write_text(
         json.dumps({"scales": {"0.0": {"num_parts": 17}, "0.5": {"num_parts": 11}}}),
         encoding="utf-8",
@@ -81,9 +85,10 @@ def test_discover_parts_reads_scales_and_timing(tmp_path):
     found = parts_api.discover_parts(model, lambda p: p.relative_to(tmp_path).as_posix())
     assert found is not None
     assert found["has_mlp"] is True
-    assert len(found["scales"]) == 2
+    assert len(found["scales"]) == 3
     assert found["scales"][0]["count"] == 17
     assert found["scales"][1]["count"] == 11
+    assert found["scales"][2]["count"] == 5
     assert found["parts_glb"].endswith("parts_0.5.glb")
     assert found["colored_glb"].endswith("mesh_0.5.glb")
 

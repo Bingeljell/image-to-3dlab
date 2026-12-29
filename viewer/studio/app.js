@@ -20,7 +20,7 @@ import { modelChoices, activeChoice } from './model-switch.js';
 import { thumbFile, createThumbCache, createThumbQueue } from './model-thumbs.js';
 import { createThumbnailRenderer } from './model-thumb-renderer.js';
 import { printExportLines, runPrintExport, fetchUltraDetailStatus, startUltraDetail, startUltraBake, startUltraVertexPaint, pollUltraDetail, renderUltraDetailHint, renderUltraDetailBadge } from './ultra_detail.js';
-import { fetchPartsStatus, partsStepHtml, partsSummary, startSplitParts, startReclusterParts, cancelPartsJob, pollPartsJob } from './parts.js';
+import { fetchPartsStatus, partsStepHtml, partsSummary, scaleDisplayLabel, startSplitParts, startReclusterParts, cancelPartsJob, pollPartsJob } from './parts.js';
 import { parseRoute, routeHash, libraryCardMeta, journeySteps, defaultActiveStep, journeyNextHint, familyVersionPills, shouldOpenFromLibrary } from './views.js';
 import { overlayOpacity, sourcePictures, compareTargets, wipePercent } from './compare.js';
 
@@ -510,7 +510,17 @@ function openExportDialog() {
     setDownload(currentFile);
   }
   $('exportDialogSub').textContent = current ? current.name : fileName(currentFile);
-  const choices = current ? modelChoices(current).filter((c) => c.step !== 'parts_colored') : [];
+  const baseChoices = current ? modelChoices(current).filter((c) => c.step !== 'parts_colored') : [];
+  const choices = [];
+  for (const c of baseChoices) {
+    if (c.step === 'parts' && current?.parts?.scales?.length) {
+      for (const entry of current.parts.scales) {
+        choices.push({ step: 'parts', label: `Parts (${scaleDisplayLabel(entry)})`, file: entry.parts_glb });
+      }
+    } else {
+      choices.push(c);
+    }
+  }
   const wrap = $('exportModelPickerWrap');
   if (choices.length >= 2) {
     wrap.hidden = false;

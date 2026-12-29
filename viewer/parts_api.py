@@ -112,6 +112,19 @@ def _read_part_counts(parts_dir: Path) -> dict[str, int]:
     return counts
 
 
+def _count_parts_from_npy(npy_path: Path) -> int | None:
+    """Count unique part IDs directly from a saved mesh_<scale>.npy label array."""
+    if not npy_path.is_file():
+        return None
+    try:
+        import numpy as np
+
+        labels = np.load(str(npy_path))
+        return int(len(np.unique(labels)))
+    except Exception:
+        return None
+
+
 def discover_parts(model_file: Path | None, rel: Callable[[Path], str]) -> dict[str, Any] | None:
     """Find existing SAMPart3D split outputs beside `model_file`, or None if unsplit."""
     if model_file is None:
@@ -129,7 +142,13 @@ def discover_parts(model_file: Path | None, rel: Callable[[Path], str]) -> dict[
         label = match.group(1)
         scale_val = float(label)
         colored = results_dir / f"mesh_{label}.glb"
-        count = counts.get(label) or counts.get(f"{scale_val:g}") or counts.get(f"{scale_val:.1f}")
+        npy = results_dir / f"mesh_{label}.npy"
+        count = (
+            counts.get(label)
+            or counts.get(f"{scale_val:g}")
+            or counts.get(f"{scale_val:.1f}")
+            or _count_parts_from_npy(npy)
+        )
         scales.append({
             "scale": scale_val,
             "label": label,

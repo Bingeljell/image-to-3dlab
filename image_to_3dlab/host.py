@@ -80,13 +80,32 @@ def macos_major(release: str | None = None) -> int | None:
         return None
 
 
+def find_nvidia_smi(which: Callable = shutil.which, family: str | None = None,
+                    windows_paths: tuple[Path, ...] | None = None) -> str | None:
+    """`nvidia-smi` on PATH, or Windows's standard NVIDIA driver folders when not on PATH."""
+    found = which("nvidia-smi")
+    if found:
+        return found
+    if (family or os_family()) != "windows":
+        return None
+    candidates = windows_paths if windows_paths is not None else (
+        Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "nvidia-smi.exe",
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+        / "NVIDIA Corporation" / "NVSMI" / "nvidia-smi.exe",
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
 def _smi(args: list[str], which: Callable, run: Callable) -> str | None:
     """`nvidia-smi <args>` stdout, or None if it is missing, fails or hangs."""
-    smi = which("nvidia-smi")
+    smi = find_nvidia_smi(which)
     if not smi:
         return None
     try:
-        result = run([smi, *args], capture_output=True, text=True, timeout=5)
+        result = run([smi, *args], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return None
     return (result.stdout or "") if result.returncode == 0 else None

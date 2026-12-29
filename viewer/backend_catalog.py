@@ -89,9 +89,9 @@ GB = 1024 ** 3
 # Mac?" test, so a route gains NVIDIA support by adding a string to its `runs_on`. The
 # detection itself lives in `image_to_3dlab.host`, shared with the bootstraps.
 PLATFORM_LABELS = {APPLE: "an Apple Silicon Mac", NVIDIA: "an NVIDIA GPU",
-                   AMD: "an AMD GPU with ROCm"}
+                   AMD: "an AMD GPU with ROCm on Linux"}
 # Setup page tabs, in order. Every tab names the backends its machine can run.
-TAB_LABELS = {APPLE: "Mac (Apple Silicon)", NVIDIA: "NVIDIA (Linux)",
+TAB_LABELS = {APPLE: "Mac (Apple Silicon)", NVIDIA: "NVIDIA (Windows / Linux)",
               AMD: "AMD (ROCm, Linux)"}
 VIEW_PLATFORMS = (APPLE, NVIDIA, AMD)
 

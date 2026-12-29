@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Auto-rig on Windows: prevent `bpy` DLL teardown crash (`3221225477`) after skin-weight cleanup finishes** (`scripts/clean_skin_weights.py`): terminates the process via `kernel32.TerminateProcess` on Windows after flushing output and exporting the GLB, skipping `DllMain(DLL_PROCESS_DETACH)` where `bpy` 5.0 could access-violate and mark a finished rig as failed.
 - **Setup & Status: show the unsupported-machine message instead of pointing at a nonexistent tab** (`viewer/studio/setup.js`, `viewer/backend_catalog.py`): checks `any_backend_runs_here` before the read-only tab banner so machines without a supported GPU are told what hardware is supported instead of `"Its own tab has the Set up buttons"`, renames the NVIDIA tab to `NVIDIA (Windows / Linux)`, and clarifies that AMD support requires ROCm on Linux.
 - **Host detection: look for `nvidia-smi.exe` in standard Windows driver folders and allow 10s** (`image_to_3dlab/host.py`): falls back to `System32` and `Program Files\NVIDIA Corporation\NVSMI` when `nvidia-smi` is not on `PATH` on Windows, and increases the probe timeout from 5s to 10s so waking a sleeping laptop GPU does not misclassify the machine as unsupported.
 

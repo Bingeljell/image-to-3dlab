@@ -178,14 +178,30 @@ def main() -> None:  # pragma: no cover - needs bpy
     bpy.ops.export_scene.gltf(filepath=str(args.out), export_format="GLB")
 
 
-def finish(code: int) -> None:
-    """Exit with `code` once output is flushed, skipping interpreter teardown.
+def _terminate_windows(code: int) -> None:  # pragma: no cover - Windows kernel32
+    """Terminate the current Windows process without running DLL_PROCESS_DETACH.
 
-    Blender's Python module can segfault while Python shuts down on Linux, after the GLB is
-    written; the viewer then read a finished step as failed. Nothing is left to clean up.
+    On Windows, `os._exit` calls `ExitProcess`, which still runs `DllMain(DLL_PROCESS_DETACH)`
+    on `bpy`'s DLLs and can crash with 0xC0000005 (3221225477) after the GLB is written.
+    """
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    kernel32.TerminateProcess(kernel32.GetCurrentProcess(), code)
+
+
+def finish(code: int) -> None:
+    """Exit with `code` once output is flushed, skipping interpreter and DLL teardown.
+
+    Blender's Python module can segfault while Python shuts down (on Linux via atexit, and on
+    Windows via `ExitProcess` -> `DllMain(DLL_PROCESS_DETACH)`), after the GLB is written;
+    the viewer then reads a finished step as failed. Nothing is left to clean up.
     """
     sys.stdout.flush()
     sys.stderr.flush()
+    if os.name == "nt":
+        _terminate_windows(code)
+        return
     os._exit(code)
 
 

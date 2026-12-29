@@ -103,10 +103,23 @@ def test_a_finished_run_exits_without_interpreter_teardown(monkeypatch):
     # Seen on a Linux GPU: the GLB was written, then Blender's module segfaulted while Python
     # shut down, and the viewer read a finished step as failed. Exit straight after flushing.
     exits, ran = [], []
+    monkeypatch.setattr(cw.os, "name", "posix")
     monkeypatch.setattr(cw, "main", lambda: ran.append(True))
     monkeypatch.setattr(cw.os, "_exit", exits.append)
     cw.run()
     assert ran == [True] and exits == [0]
+
+
+def test_a_finished_run_on_windows_skips_dll_teardown(monkeypatch):
+    # Seen on Windows with bpy 5.0: os._exit calls ExitProcess, which still runs
+    # DllMain(DLL_PROCESS_DETACH) and crashes with 0xC0000005 (3221225477) after export.
+    terminated, exits, ran = [], [], []
+    monkeypatch.setattr(cw.os, "name", "nt")
+    monkeypatch.setattr(cw, "main", lambda: ran.append(True))
+    monkeypatch.setattr(cw, "_terminate_windows", terminated.append)
+    monkeypatch.setattr(cw.os, "_exit", exits.append)
+    cw.run()
+    assert ran == [True] and terminated == [0] and exits == []
 
 
 def test_vectorized_point_segment_distances_match_scalar_helpers():

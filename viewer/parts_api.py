@@ -12,6 +12,7 @@ Follows the repo's path-safety and job-manager conventions:
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -43,6 +44,7 @@ ITER_RE = re.compile(r"\b(?:iter|step)\s*(\d+)\s*/\s*(\d+)", re.IGNORECASE)
 SCALE_FILE_RE = re.compile(r"^parts_([0-9]+(?:\.[0-9]+)?)\.glb$")
 TERMINAL = {"done", "error", "cancelled"}
 DEFAULT_SCALES = (0.0, 0.5, 1.0)
+MESH_SUFFIXES = {".glb", ".obj", ".ply"}
 MIN_SCALE = 0.0
 MAX_SCALE = 2.0
 MIN_ITERS = 50
@@ -193,11 +195,18 @@ def validate_scales(raw_scales: Any) -> list[float]:
         raise ValueError("provide between 1 and 6 scales")
     out: list[float] = []
     for item in raw_list:
-        val = round(float(item), 3)
-        if not (MIN_SCALE <= val <= MAX_SCALE):
+        val = float(item)
+        if not math.isfinite(val) or not (MIN_SCALE <= val <= MAX_SCALE):
             raise ValueError(f"each scale must be between {MIN_SCALE:g} and {MAX_SCALE:g}")
-        out.append(val)
+        out.append(round(val, 3))
     return out
+
+
+def _resolve_mesh(output_root: Path, relative: str) -> Path:
+    mesh_path = model_info_api.resolve(output_root, relative)
+    if mesh_path.suffix.lower() not in MESH_SUFFIXES:
+        raise ValueError("file must be a .glb, .obj, or .ply mesh")
+    return mesh_path
 
 
 class PartsJob:
@@ -283,7 +292,7 @@ class PartsJobManager:
         if not (MIN_ITERS <= iters_int <= MAX_ITERS):
             raise ValueError(f"iters must be between {MIN_ITERS} and {MAX_ITERS}")
 
-        mesh_path = model_info_api.resolve(self.output_root, file)
+        mesh_path = _resolve_mesh(self.output_root, file)
         out_dir = parts_dir_for(mesh_path)
         ckpts_dir = self.vendor_dir / "ckpts"
 
@@ -322,7 +331,7 @@ class PartsJobManager:
         py, script = self._require_installed()
         scale_list = validate_scales([scale])
 
-        mesh_path = model_info_api.resolve(self.output_root, file)
+        mesh_path = _resolve_mesh(self.output_root, file)
         out_dir = parts_dir_for(mesh_path)
         if not (out_dir / "model" / "mlp.pth").is_file():
             raise ValueError("Split this model once before re-splitting at a new detail level.")

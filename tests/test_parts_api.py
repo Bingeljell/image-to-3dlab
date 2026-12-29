@@ -36,6 +36,29 @@ def test_validate_scales_checks_bounds():
         parts_api.validate_scales([-0.1])
     with pytest.raises(ValueError):
         parts_api.validate_scales([2.5])
+    with pytest.raises(ValueError):
+        parts_api.validate_scales([float("nan")])
+    with pytest.raises(ValueError):
+        parts_api.validate_scales([float("inf")])
+
+
+def test_start_rejects_path_traversal_and_non_mesh(tmp_path):
+    vendor = tmp_path / "vendor"
+    py = parts_api.runner_python(vendor)
+    py.parent.mkdir(parents=True)
+    py.write_text("", encoding="utf-8")
+    (vendor / "sampart3d_runner.py").write_text("", encoding="utf-8")
+    (vendor / "SAMPart3D" / "pointcept").mkdir(parents=True)
+
+    out_root = tmp_path / "output"
+    out_root.mkdir()
+    (out_root / "note.txt").write_text("hi", encoding="utf-8")
+    mgr = parts_api.PartsJobManager(out_root, vendor_dir=vendor)
+
+    with pytest.raises(ValueError):
+        mgr.start(file="../outside.glb")
+    with pytest.raises(ValueError, match=r"\.glb"):
+        mgr.start(file="note.txt")
 
 
 def test_discover_parts_reads_scales_and_timing(tmp_path):

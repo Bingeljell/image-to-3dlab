@@ -1734,6 +1734,7 @@ def _terminate_active_job() -> None:
     skin_job = skins_api.BUILDS.jobs.get(skins_api.BUILDS.active) if skins_api.BUILDS.active else None
     if skin_job is not None and skin_job.process is not None and skin_job.process.poll() is None:
         _killpg_if_alive(skin_job.process.pid)
+    PARTS_JOBS.terminate_active()
     addon_jobs = addons_api.ADDON_JOBS
     addon_job = addon_jobs.jobs.get(addon_jobs.active) if addon_jobs.active else None
     if addon_job is not None and addon_job.process is not None and addon_job.process.poll() is None:

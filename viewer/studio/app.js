@@ -770,7 +770,7 @@ function mountPartsStep(asset, stepMeta, list) {
   };
 
   renderCard();
-  if (!partsStatusCache) {
+  if (!partsStatusCache || !partsStatusCache.ready) {
     fetchPartsStatus().then((st) => {
       if (!st) return;
       partsStatusCache = st;

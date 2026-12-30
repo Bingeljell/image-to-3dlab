@@ -43,6 +43,7 @@ $1 to reserve, locked for 6 months. The app stays free and open source.</p>
 
 ## News
 
+- **2026-12-30 · 0.10.0** **Split parts (SAMPart3D):** split any 3D model into selectable, textured parts (helmet, boots, armour, sleeves) right inside Studio — powered by our open-source [sampart3d-mac](https://github.com/AssetFurnace/sampart3d-mac) port on Apple Silicon (MLX) and NVIDIA (CUDA, no compiling), with **Fine / Balanced / Coarse** presets and fast (~25 s) re-splitting without retraining. Also fixes Windows auto-rig teardown and unsupported-GPU setup messages.
 - **2026-12-26 · 0.9.0** All-new Studio UI: full-page Library with 3D Quick Preview, step-by-step workspace (`Picture → 3D shape → Paint → Finish → Rig → Animate → Skins`), separate local **3D shape** and **Paint** steps for Pixal3D and TRELLIS.2 (~1M-triangle rebuilt grey sculpts), live split-screen 3D **Compare** + see-through picture overlay, unified **Export** modal (`GLB`, `Roblox Studio`, `3D Print`), and collapsible **Model stats** HUD.
 - **2026-12-26 · 0.8.1** Fixes Ultra detail on fresh Mac installs. Installed it with 0.8.0? Update, then run its setup again in Setup & Status; your downloaded weights are kept.
 - **2026-12-23 · 0.8.0** Ultra detail (up to ~8M triangles locally on Apple Silicon MLX and NVIDIA CUDA), **Export for 3D print** (`.3MF` / `.STL`), **Bake & Paint** to game-ready `40k` GLBs with `2K` normals + Pixel Match, and full-res vertex painting.
